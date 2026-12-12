@@ -91,6 +91,20 @@ def parse_amount(value: object) -> float | None:
     return number if math.isfinite(number) and number > 0 else None
 
 
+def _amounts_in(text: str) -> set[float]:
+    """Every number written in the quote. Commas also split, for comma-separated files."""
+    pieces = (p for token in re.findall(r"\d[\d.,]*", text) for p in (token, *token.split(",")))
+    return {amount for amount in map(parse_amount, pieces) if amount is not None}
+
+
+def _as_written(amount: float | None, written: set[float]) -> float | None:
+    """Undo a thousands separator read as a decimal point: 5.2 for a quote that says 5.200."""
+    if amount is None or amount in written:
+        return amount
+    scaled = round(amount * 1000, 2)
+    return scaled if scaled in written else amount
+
+
 def currency_of(text: str) -> str | None:
     if re.search(r"USD|US\$|U\$S|d[oó]lar", text, re.IGNORECASE):
         return "USD"
@@ -244,17 +258,20 @@ def requested_quantity(need: str) -> float | None:
 
 
 def quotes_from_model(content: str, source_text: str) -> list[Quote]:
-    """Validate the model's JSON. An email counts only if it appears in the user's text."""
+    """Validate the model's JSON. Amounts and emails are checked against the user's text."""
     content = re.sub(r"<think>.*?</think>", "", content or "", flags=re.DOTALL)
     start, end = content.find("{"), content.rfind("}")
     try:
-        rows = json.loads(content[start : end + 1])["quotes"]
+        # Keep decimals as written, so parse_amount can tell 5.200 (thousands) from 5.2.
+        rows = json.loads(content[start : end + 1], parse_float=str)["quotes"]
         if start < 0 or not isinstance(rows, list):
             raise ValueError
     except (ValueError, KeyError, TypeError, RecursionError) as exc:
         raise ValueError("el modelo devolvió una respuesta que no puedo usar") from exc
 
     text = lambda value: value.strip() if isinstance(value, str) else ""
+    written = _amounts_in(source_text)
+    amount = lambda value: _as_written(parse_amount(value), written)
     quotes = []
     for row in rows[:5]:
         if not isinstance(row, dict) or not text(row.get("supplier")):
@@ -262,7 +279,7 @@ def quotes_from_model(content: str, source_text: str) -> list[Quote]:
         items = [
             {"description": text(i.get("description"))[:120],
              "quantity": parse_amount(i.get("quantity")),
-             "unit_price": parse_amount(i.get("unit_price")),
+             "unit_price": amount(i.get("unit_price")),
              **({"comparison_label": label} if (label := text(i.get("comparison_label"))[:120]) else {})}
             for i in (row.get("items") if isinstance(row.get("items"), list) else [])
             if isinstance(i, dict)
@@ -271,15 +288,22 @@ def quotes_from_model(content: str, source_text: str) -> list[Quote]:
         warnings = []
         if email and (not EMAIL.fullmatch(email) or email.lower() not in source_text.lower()):
             email, warnings = "", ["el email extraído no figura en el presupuesto"]
-        days, rate = row.get("delivery_days"), row.get("iva_rate")
+        total = amount(row.get("total"))
+        prices = [i["unit_price"] for i in items]
+        # A total the quote never states was worked out by the model: the code adds it up instead.
+        if total not in written and prices and all(prices):
+            total = None
+        if any(value is not None and value not in written for value in (total, *prices)):
+            warnings.append("un monto no figura tal cual en el presupuesto; verificalo")
+        days, rate = row.get("delivery_days"), parse_amount(row.get("iva_rate"))
         iva = row.get("iva_included")
         quotes.append(Quote(
             supplier=text(row.get("supplier"))[:80],
             items=items[:20],
-            total=parse_amount(row.get("total")),
+            total=total,
             currency=currency_of(text(row.get("currency"))),
             iva_included=iva if isinstance(iva, bool) else None,
-            iva_rate=rate / 100 if type(rate) in (int, float) and 0 < rate < 50 else None,
+            iva_rate=rate / 100 if rate and rate < 50 else None,
             delivery_days=days if type(days) is int and 0 <= days < 1000 else None,
             payment=text(row.get("payment_terms"))[:120],
             validity=text(row.get("valid_until"))[:60],
@@ -295,7 +319,9 @@ def fill_totals(quote: Quote, wanted: float | None) -> None:
     computed = sum(q * p for q, p in lines) if lines and all(q and p for q, p in lines) else None
     if quote.items and wanted and any(not i.get("quantity") for i in quote.items):
         quote.warnings.append("no indica cantidad; asumí la pedida")
-    if quote.total is None:
+    # A unit price repeated as the total is not a total.
+    repeated = quote.total in [price for _, price in lines]
+    if quote.total is None or (computed and repeated):
         quote.total = computed
     elif computed and abs(quote.total - computed) > computed * 0.01:
         quote.warnings.append("el total no coincide con la suma de los ítems")

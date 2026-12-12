@@ -280,6 +280,36 @@ class CompareTests(_Base):
                 quote_sources.fetch_link(url, timeout=1)
 
 
+class ModelAmountTests(unittest.TestCase):
+    SOURCE = "Precio unitario;Unidades;Vendido por\n$5.200,00;200;OfiMax"
+
+    def total(self, unit_price: str, total: str = "null", source: str = SOURCE) -> float | None:
+        reply = ('{"quotes":[{"supplier":"OfiMax","total":%s,'
+                 '"items":[{"quantity":"200","unit_price":%s}]}]}' % (total, unit_price))
+        quote = quotes.quotes_from_model(reply, source)[0]
+        quotes.fill_totals(quote, 200)
+        return quote.total
+
+    def test_thousands_separator_survives_however_the_model_writes_it(self) -> None:
+        for written in ('"$5.200,00"', "5200", "5.200", "5.2"):
+            self.assertEqual(self.total(written), 1_040_000, written)
+
+    def test_a_unit_price_repeated_as_the_total_is_replaced(self) -> None:
+        self.assertEqual(self.total("5200", total="5200"), 1_040_000)
+
+    def test_a_total_the_quote_never_states_is_added_up_by_the_code(self) -> None:
+        self.assertEqual(self.total("5200", total="1040"), 1_040_000)
+
+    def test_a_stated_total_is_kept(self) -> None:
+        source = self.SOURCE + "\nTotal con descuento: $1.000.000"
+        self.assertEqual(self.total("5200", total='"$1.000.000"', source=source), 1_000_000)
+
+    def test_an_amount_missing_from_the_quote_is_flagged(self) -> None:
+        reply = '{"quotes":[{"supplier":"OfiMax","items":[{"quantity":"200","unit_price":"4999"}]}]}'
+        warnings = quotes.quotes_from_model(reply, self.SOURCE)[0].warnings
+        self.assertIn("un monto no figura tal cual en el presupuesto; verificalo", warnings)
+
+
 class SendTests(_Base):
     def test_confirm_sends_the_order_once_and_returns_the_id(self) -> None:
         self.allow_sending()

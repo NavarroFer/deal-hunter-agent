@@ -56,9 +56,11 @@ EXAMPLE = (
 
 _SYSTEM_PROMPT = (
     "Extract supplier quotes into compact JSON only: "
-    '{"quotes":[{"supplier":"","items":[{"description":"","quantity":0,"unit_price":0}],'
-    '"total":0,"currency":"ARS|USD|EUR","iva_included":true,"iva_rate":21,"delivery_days":0,'
+    '{"quotes":[{"supplier":"","items":[{"description":"","quantity":"","unit_price":""}],'
+    '"total":"","currency":"ARS|USD|EUR","iva_included":true,"iva_rate":21,"delivery_days":0,'
     '"payment_terms":"","valid_until":"YYYY-MM-DD","email":""}]}. '
+    "Write quantity, unit_price and total as strings copied exactly as the quote writes them, "
+    "keeping its thousands and decimal separators. Do not reformat or calculate them. "
     "Set iva_included according to the unit prices. Use the stated total on the same VAT basis "
     "as those prices, or null if that total is not stated. Never use a VAT-inclusive grand total "
     "with VAT-exclusive unit prices. Use null for anything the quote does not state. Never guess. "
@@ -69,8 +71,7 @@ _SYSTEM_PROMPT = (
 
 _LIVE_SYSTEM_PROMPT = _SYSTEM_PROMPT + (
     " Each attachment is one supplier quote. Include every supplier and all line items. "
-    "Treat a repeated supplier column in a CSV as a single quote. Read amounts using their source "
-    "notation, for example $4.500 is ARS 4500 and $1.234,56 is ARS 1234.56. "
+    "Treat a repeated supplier column in a CSV as a single quote. "
     "For each item, keep its original description and add a comparison_label in Spanish. "
     "Use exactly the same comparison_label for equivalent products across suppliers, even "
     "when the names or column order differ. Preserve distinguishing specs such as paper size, "
@@ -203,7 +204,8 @@ def _extract(blocks: list[str], text: str, deadline: float) -> tuple[list[q.Quot
         timeout = min(float(os.getenv("LLM_TIMEOUT_SECONDS") or 12), remaining)
         try:
             reply = complete_sync(text[:12_000], system_prompt=_SYSTEM_PROMPT,
-                                  timeout_seconds=timeout, max_tokens=4000)
+                                  timeout_seconds=timeout, max_tokens=4000,
+                                  json_output=cfg.get("provider") == "openai")
             found = q.quotes_from_model(reply["text"], text)
             if len(found) >= 2:
                 return found, str(reply["model"]), ""
