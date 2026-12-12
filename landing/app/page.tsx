@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Hero, Result } from "./components/hero";
-import { AgentBand, Close, Faq, HowItWorks, Score } from "./components/sections";
-import { repoUrl } from "../lib/data";
+import { AgentBand, Close, Faq, Footer, HowItWorks, Score } from "./components/sections";
 
 export default function Page() {
   return (
@@ -26,10 +25,7 @@ export default function Page() {
         <AgentBand />
       </main>
 
-      <footer>
-        <span>Deal Hunter Agent. Responde en español.</span>
-        <a href={repoUrl} target="_blank" rel="noreferrer">Código en GitHub</a>
-      </footer>
+      <Footer />
     </>
   );
 }
