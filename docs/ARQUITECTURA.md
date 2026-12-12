@@ -39,7 +39,7 @@ Hay **tres puertas de entrada** y **una sola lógica**: `deal_hunter.run()`. Lo 
 | `quote_sources.py` | Convierte adjuntos y links `https` a texto |
 | `purchase_order.py` | HTML de la orden, destinatarios permitidos, límites y envío por Resend |
 | `llm_client.py` | Cliente de Nebius Token Factory u OpenAI |
-| `agent.py` | Agente uAgents: chat de ASI:One, ACK, tope de 15 s |
+| `agent.py` | Agente uAgents: chat de ASI:One, ACK, tope de 15 s. Al terminar cada pedido loguea `Request finished status=...` y, si el envío falla, `http=` o `error=` |
 | `web.py` + `web.html` | Servidor HTTP local y su página |
 | `api/index.py` | Entrada de Vercel: reusa `web.py` y le da a cada navegador su propia sesión |
 | `feedback.py` + `demo.py` + `demo.html` | Función aparte: agrupa feedback y lo prioriza |

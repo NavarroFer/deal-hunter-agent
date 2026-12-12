@@ -29,7 +29,16 @@ _sends: list[tuple[float, str]] = []
 
 
 class SendError(Exception):
-    """A message that is safe to show in the chat."""
+    """A message that is safe to show in the chat.
+
+    http_status and error_type are safe to log. The message is not: a Resend
+    body can name the account owner's address.
+    """
+
+    def __init__(self, message: str, *, http_status: int | None = None, error_type: str | None = None) -> None:
+        super().__init__(message)
+        self.http_status = http_status
+        self.error_type = error_type
 
 
 def reset_limits() -> None:
@@ -143,12 +152,14 @@ def send(message: dict, number: str, sender: str, timeout: float) -> str:
         # The response body can name the account owner's address, so it is not shown.
         raise SendError(
             f"No se envió: Resend respondió HTTP {exc.code}. Revisá la API key y el remitente "
-            "(con onboarding@resend.dev solo podés enviar a tu propia casilla)."
+            "(con onboarding@resend.dev solo podés enviar a tu propia casilla).",
+            http_status=exc.code,
         ) from exc
     except (OSError, http.client.HTTPException, ValueError, AttributeError) as exc:
         raise SendError(
             f"No pude confirmar el envío ({type(exc).__name__}). Respondé «confirmo» para "
-            "reintentar: usa la misma orden, así no se duplica."
+            "reintentar: usa la misma orden, así no se duplica.",
+            error_type=type(exc).__name__,
         ) from exc
     if not isinstance(email_id, str) or not email_id:
         raise SendError("Resend no devolvió un ID de envío. Respondé «confirmo» para reintentar.")

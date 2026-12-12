@@ -9,7 +9,8 @@ Actualizá este archivo cuando cambie algo de acá.
 - Web publicada con `/probar` para PDF, Excel, CSV y texto.
 - API del agente publicada en Vercel.
 - Presupuestos en texto libre y PDF en la versión publicada, leídos con OpenAI (`gpt-4o-mini`). Probado con texto y con dos PDF inventados.
-- Deploy automático a Luxor al mergear a `main` (primera corrida en verde; falta verificar la respuesta del chat desde ASI:One).
+- Deploy automático a Luxor al mergear a `main`. La comparación llega al agente de chat. Un «confirmo» dirigido a ASI:One, y no al agente, no llega: ver límites.
+- El chat deja en el log cómo terminó cada pedido: `Request finished status=sent` (o `send_failed`, `nothing_pending`, etc.). Si el envío falla, agrega `http=403` o `error=TimeoutError`. No escribe direcciones, claves, el remitente ni el cuerpo de Resend.
 
 ## Qué no funciona todavía
 
@@ -20,6 +21,7 @@ Actualizá este archivo cuando cambie algo de acá.
 ## Límites a tener en cuenta
 
 - **El estado vive en memoria.** Órdenes pendientes y límites de envío se pierden al reiniciar. En Vercel puede haber varias instancias, así que un `confirmo` podría caer en una que no tiene la orden y responder «No hay ninguna orden pendiente». Esto sale de leer el código; no está reproducido.
+- **«To: ASI:One» no es el agente.** ASI:One puede contestar sin pasarle el mensaje. En ese caso no hay mail y el log no tiene `Handling inbound text`. Para enviar hay que escribirle al agente, por «Chat with Agent» o el @handle. El 2026-12-12, a las 16:55:47 UTC, el log registró `Handling inbound text (515 chars)` y nada más. El «confirmo» de las 16:58 UTC no dejó línea. El proceso era el mismo desde las 16:36:33 UTC y no había otro `agent.py` en el sandbox. La frase que mostró el chat no está en este código.
 - **PDF largos:** cada archivo se corta en 6.000 caracteres y al modelo llegan 12.000.
 - **Posible conteo doble:** un archivo con un título como «Presupuesto N° 1» podría contarse como dos presupuestos (`split_message`). Visto en el código, sin probar.
 - **La portada es ilustrativa:** el dashboard y su botón «Confirmar orden» no envían nada.

@@ -17,6 +17,7 @@ import asyncio
 import base64
 import logging
 import os
+import re
 import time
 from datetime import datetime, timezone
 from typing import Awaitable, Callable, Sequence
@@ -36,6 +37,8 @@ from llm_client import resolve_llm_config
 
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(name)s: %(message)s")
 LOGGER = logging.getLogger("shipmas.fetch_agent")
+_STATUS_RE = re.compile(r"[a-z][a-z0-9_]{0,40}")
+_FAILURE_RE = re.compile(r"http:[1-5]\d{2}|[A-Za-z_][A-Za-z0-9_]{0,40}")
 
 _PLACEHOLDER_SEEDS = {
     "",
@@ -73,6 +76,29 @@ def is_placeholder_seed(seed: str) -> bool:
 
 def reset_state() -> None:
     deal_hunter.reset()
+
+
+def log_request_outcome(result: object) -> None:
+    """One log line per request: status, plus an HTTP code or exception type on failure.
+
+    Addresses, keys, the sender and Resend's body never go in this line. A value
+    that is not a status or a failure code is dropped instead of written out.
+    """
+    status = "unknown"
+    failure = None
+    if isinstance(result, dict):
+        raw_status = result.get("status")
+        if isinstance(raw_status, str) and _STATUS_RE.fullmatch(raw_status):
+            status = raw_status
+        raw_failure = result.get("failure")
+        if isinstance(raw_failure, str) and _FAILURE_RE.fullmatch(raw_failure):
+            failure = raw_failure
+    if failure is None:
+        LOGGER.info("Request finished status=%s", status)
+    elif failure.startswith("http:"):
+        LOGGER.info("Request finished status=%s http=%s", status, failure[5:])
+    else:
+        LOGGER.info("Request finished status=%s error=%s", status, failure)
 
 
 def extract_user_text(content_items: Sequence[object]) -> str:
@@ -126,8 +152,8 @@ async def run_specialist_task(
                 feedback.analyze, body, timeout=_float_env("LLM_TIMEOUT_SECONDS", 12.0)
             )
         except ValueError as exc:
-            return {"text": str(exc)}
-        return {"text": feedback.format_reply(result)}
+            return {"text": str(exc), "status": "needs_input"}
+        return {"text": feedback.format_reply(result), "status": "feedback"}
     # Finish a bit before the SLA so the user gets a specific error, not the generic fallback.
     return await asyncio.to_thread(
         deal_hunter.run,
@@ -167,6 +193,7 @@ async def handle_user_query(
                 clean_text, sender=sender, load_attachments=load_attachments, sla_seconds=deadline
             )
         result = await asyncio.wait_for(job, timeout=deadline)
+        log_request_outcome(result)
         reply = str(result.get("text", "")).strip()
         if not reply.startswith(deal_hunter.TITLE):
             reply = f"{deal_hunter.TITLE}\n\n{reply}"
@@ -174,6 +201,7 @@ async def handle_user_query(
     except asyncio.TimeoutError:
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         LOGGER.warning("SLA timeout after %d ms (deadline=%.1fs)", elapsed_ms, deadline)
+        log_request_outcome({"status": "fallback_timeout", "failure": "TimeoutError"})
         return format_structured_reply(
             title="Deal Hunter Agent - Fast Fallback (SLA Guard Triggered)",
             summary=(
@@ -187,7 +215,8 @@ async def handle_user_query(
         )
     except Exception as exc:
         elapsed_ms = int((time.perf_counter() - started) * 1000)
-        LOGGER.error("Specialist task failed after %d ms: %s: %s", elapsed_ms, type(exc).__name__, exc)
+        LOGGER.error("Specialist task failed after %d ms: %s", elapsed_ms, type(exc).__name__)
+        log_request_outcome({"status": "fallback_error", "failure": type(exc).__name__})
         return format_structured_reply(
             title="Deal Hunter Agent - Temporary Tool Error",
             summary=f"No pude completar el pedido ({type(exc).__name__}).",

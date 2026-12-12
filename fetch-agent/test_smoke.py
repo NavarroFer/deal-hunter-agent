@@ -262,6 +262,47 @@ class SendTests(_Base):
         keys = {call["headers"]["Idempotency-Key"] for call in self.mock.paths("/emails")}
         self.assertEqual(len(keys), 1)
 
+    def test_outcome_log_records_status_without_private_data(self) -> None:
+        self.allow_sending()
+        sender = "agent1qbuyer"
+        with self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            self.ask(REQUEST, sender=sender)
+        self.assertIn("Request finished status=awaiting_confirmation", "\n".join(logs.output))
+
+        with self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            reply = self.ask("confirmo", sender=sender)
+        sent = "\n".join(logs.output)
+        self.assertIn("Request finished status=sent", sent)
+        self.assertIn("email_123", reply)
+        for private in ("re_test_key", "ventas@ofimax.example", sender, "email_123"):
+            self.assertNotIn(private, sent)
+
+        self.ask(REQUEST, sender=sender)
+        self.mock.resend_status = 403
+        with self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            failed = self.ask("confirmo", sender=sender)
+        http_failed = "\n".join(logs.output)
+        self.assertIn("HTTP 403", failed)
+        self.assertIn("Request finished status=send_failed http=403", http_failed)
+        self.assertNotIn("onboarding@resend.dev", http_failed)
+        self.mock.resend_status = 200
+
+        with patch("urllib.request.urlopen", side_effect=TimeoutError("owner@inbox.example re_test_key")), \
+                self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            retried = self.ask("confirmo", sender=sender)
+        timed_out = "\n".join(logs.output)
+        self.assertIn("TimeoutError", retried)
+        self.assertIn("Request finished status=send_failed error=TimeoutError", timed_out)
+        self.assertNotIn("owner@inbox.example", timed_out)
+        self.assertNotIn("re_test_key", timed_out)
+
+        other = "agent1qother"
+        with self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            missing = self.ask("confirmo", sender=other)
+        self.assertIn("No hay ninguna orden pendiente", missing)
+        self.assertIn("Request finished status=nothing_pending", "\n".join(logs.output))
+        self.assertNotIn(other, "\n".join(logs.output))
+
     def test_send_limit_per_sender(self) -> None:
         self.allow_sending()
         for _ in range(3):
@@ -315,6 +356,30 @@ class AgentTests(_Base):
         self.assertLess(time.perf_counter() - started, 0.8)
         self.assertIn("Deal Hunter Agent", reply)
         self.assertIn("status: fallback_timeout", reply)
+
+    def test_timeout_and_unexpected_errors_log_only_the_type(self) -> None:
+        async def slow_worker(_prompt: str) -> dict:
+            await asyncio.sleep(2.0)
+            return {"text": "too late"}
+
+        with self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            self.ask("Slow request", sla_seconds=0.15, worker=slow_worker)
+        self.assertIn("Request finished status=fallback_timeout error=TimeoutError", "\n".join(logs.output))
+
+        async def boom(_prompt: str) -> dict:
+            raise RuntimeError("owner@inbox.example re_live_key")
+
+        with self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            reply = self.ask("hola", worker=boom)
+        text = "\n".join(logs.output)
+        self.assertIn("Request finished status=fallback_error error=RuntimeError", text)
+        self.assertIn("RuntimeError", reply)
+        self.assertNotIn("owner@inbox.example", text)
+        self.assertNotIn("re_live_key", text)
+
+        with self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            agent.log_request_outcome({"status": "send_failed", "failure": "owner@inbox.example"})
+        self.assertEqual(logs.output, ["INFO:shipmas.fetch_agent:Request finished status=send_failed"])
 
     def test_telemetry_never_raises_on_network_failure(self) -> None:
         with patch.dict(os.environ, {"MS_PROJECT_ID": "p", "MS_INGEST_KEY": "k"}), \
