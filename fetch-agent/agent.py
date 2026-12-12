@@ -368,6 +368,14 @@ def create_uagent():
         )
 
     profile = public_profile()
+    endpoint = os.getenv("AGENT_ENDPOINT", "").strip()
+    public_endpoint = {}
+    if endpoint:
+        # This copy receives on a stable Luxor URL, so the inspector stays off.
+        public_endpoint = {
+            "endpoint": endpoint,
+            "enable_agent_inspector": False,
+        }
     agent = Agent(
         name=profile["name"],
         seed=seed or "shipmas-dev-seed-change-me",
@@ -377,6 +385,7 @@ def create_uagent():
         description=profile["description"],
         readme_path=profile["readme_path"],
         handle=profile["handle"],
+        **public_endpoint,
     )
 
     chat_proto = Protocol(spec=chat_protocol_spec)
