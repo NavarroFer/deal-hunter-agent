@@ -1,12 +1,13 @@
 """
-Deal Hunter Agent: compare 2-5 supplier quotes, pick one, send the purchase order.
+Deal Hunter Agent: compare 2-5 supplier quotes, pick one, hand over the purchase order.
 
 Turn 1: quotes in  -> ranking card ending with a confirmation question.
-Turn 2: "confirmo" -> purchase order emailed through Resend, with the send id as proof.
+Turn 2: "confirmo" -> the order PDF comes back in the reply. Mail goes out too when the recipient is allowed.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -385,17 +386,17 @@ def _rank_comparison(
         while len(_pending) > _MAX_PENDING:
             _pending.popitem(last=False)
     if is_test and to:
-        delivery = f"Modo prueba: la orden va a {purchase_order.mask(to)}, no al proveedor."
+        delivery = f"Modo prueba: el mail va a {purchase_order.mask(to)}, no al proveedor. El PDF te lo dejo acá."
     elif to:
-        delivery = f"La orden va a {to}."
+        delivery = f"El mail va a {to}. El PDF te lo dejo acá."
     elif not winner.email:
-        delivery = "Ojo: el presupuesto ganador no trae email, así que no voy a poder enviarla."
+        delivery = "El presupuesto ganador no trae email. El mail no sale, y te dejo el PDF igual."
     else:
-        delivery = f"Ojo: {winner.email} no está en la lista de destinatarios autorizados del agente."
+        delivery = f"{winner.email} no está autorizado para el mail. Te dejo el PDF de la orden igual."
     data.update(delivery_note=delivery, sendable=bool(to))
     return {**_result(
         f"{card}\n\n{delivery}\n\n{footer}\n\nRespondé «confirmo» o «cancelar».\n"
-        f"¿Confirmo y envío la orden de compra a {winner.supplier}?",
+        f"¿Confirmo la orden de compra para {winner.supplier}? Te la dejo en PDF.",
         "awaiting_confirmation", method,
     ), "data": data}
 
@@ -406,40 +407,61 @@ def _confirm(sender: str, deadline: float) -> dict[str, Any]:
         already = _sent.get(sender)
     if order is None or time.monotonic() - order["created"] > _PENDING_TTL:
         if already:
-            return _result(f"Esa orden ya se envió. {already}", "already_sent")
+            verb = "envió" if "Resend" in already else "entregó"
+            return _result(f"Esa orden ya se {verb}. {already}", "already_sent")
         return _result("No hay ninguna orden pendiente (vence a los 30 minutos). "
                        "Volvé a mandarme los presupuestos.", "nothing_pending")
 
     quote = order["quote"]
     to, is_test = purchase_order.recipient_for(quote.email)
-    try:
-        if not to:
-            raise purchase_order.SendError(
-                "No se envió: el destinatario no está autorizado. Quien administra el agente debe "
-                "definir PO_TEST_RECIPIENT o agregarlo a PO_ALLOWED_RECIPIENTS."
+    if order.get("pdf") is None:
+        page, pdf = purchase_order.compose(order["number"], order["today"], order["buyer"],
+                                           order["need"], quote, order["currency"])
+        order["pdf"] = pdf
+        order["page"] = page
+    pdf_fields = {
+        "pdf_name": f"{order['number']}.pdf",
+        "pdf": base64.b64encode(order["pdf"]).decode("ascii"),
+    }
+    if to:
+        try:
+            if order["message"] is None:  # built once, so a retry sends the identical order
+                order["message"] = purchase_order.build_message(
+                    order["number"], quote.supplier, to, order["page"], order["pdf"]
+                )
+            timeout = max(min(8.0, deadline - time.monotonic()), 1.0)
+            email_id = purchase_order.send(order["message"], order["number"], sender, timeout)
+        except purchase_order.SendError as exc:
+            with _lock:
+                _pending.setdefault(sender, order)
+            result = _result(
+                f"Orden {order['number']} preparada para {quote.supplier}.\n\n{exc}\n\n"
+                "Te adjunto el PDF de la orden igual.",
+                "send_failed",
             )
-        if order["message"] is None:  # built once, so a retry sends the identical order
-            page, pdf = purchase_order.compose(order["number"], order["today"], order["buyer"],
-                                               order["need"], quote, order["currency"])
-            order["message"] = purchase_order.build_message(order["number"], quote.supplier, to, page, pdf)
-        timeout = max(min(8.0, deadline - time.monotonic()), 1.0)
-        email_id = purchase_order.send(order["message"], order["number"], sender, timeout)
-    except purchase_order.SendError as exc:
-        with _lock:
-            _pending.setdefault(sender, order)
-        result = _result(f"Orden {order['number']} preparada para {quote.supplier}.\n\n{exc}", "send_failed")
-        code = _failure_code(exc)
-        if code:
-            result["failure"] = code
-        return result
-
-    proof = f"Orden {order['number']}. ID de envío de Resend: `{email_id}`"
+            result.update(pdf_fields)
+            code = _failure_code(exc)
+            if code:
+                result["failure"] = code
+            return result
+        proof = f"Orden {order['number']}. ID de envío de Resend: `{email_id}`"
+        where = f"{purchase_order.mask(to)} (casilla de prueba)" if is_test else to
+        text = f"Enviada a {where} para {quote.supplier}.\n\n{proof}\n\nTe adjunto el PDF de la orden."
+        status = "sent"
+    else:
+        proof = f"Orden {order['number']} en PDF."
+        text = (
+            f"Orden {order['number']} para {quote.supplier}.\n\n"
+            "El mail no salió: el destinatario no está autorizado. Te adjunto el PDF de la orden."
+        )
+        status = "delivered"
     with _lock:
         _sent[sender] = proof
         while len(_sent) > _MAX_PENDING:
             _sent.popitem(last=False)
-    where = f"{purchase_order.mask(to)} (casilla de prueba)" if is_test else to
-    return _result(f"Enviada a {where} para {quote.supplier}.\n\n{proof}", "sent")
+    result = _result(text, status)
+    result.update(pdf_fields)
+    return result
 
 
 def run(

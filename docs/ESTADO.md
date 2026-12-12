@@ -13,6 +13,7 @@ Actualizá este archivo cuando cambie algo de acá.
 - El chat deja en el log cómo terminó cada pedido: `Request finished status=sent` (o `send_failed`, `nothing_pending`, etc.). Si el envío falla, agrega `http=403` o `error=TimeoutError`. No escribe direcciones, claves, el remitente ni el cuerpo de Resend.
 - El perfil de Agentverse sale del código: nombre **deal-hunter**, @**deal-hunter**, descripción y README de usuarios (`fetch-agent/agentverse_readme.md`). Se publican al hacer Connect → Mailbox en el inspector. Si el mailbox ya estaba conectado, hay que conectarlo de nuevo para que Agentverse reciba el texto nuevo. Un `AGENT_NAME` viejo (`Deal Hunter` o `shipmas-specialist`) no pisa ese nombre. Cada respuesta del chat de ASI:One abre con `### deal-hunter`.
 - El mail de la orden y el PDF adjunto usan la estética de la landing: fondo gris, encabezado naranja, tarjeta blanca y el total sobre durazno.
+- Al confirmar, el agente entrega el PDF de la orden en el chat y en la respuesta de la API. El mail sigue saliendo solo a destinatarios autorizados. Si no lo están, igual queda el PDF y la orden se cierra.
 
 ## Comparación en vivo
 

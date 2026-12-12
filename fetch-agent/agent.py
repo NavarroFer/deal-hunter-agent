@@ -54,7 +54,8 @@ DEFAULT_AGENT_NAME = "deal-hunter"
 DEFAULT_AGENT_HANDLE = "deal-hunter"
 AGENT_DESCRIPTION = (
     "Comparás de 2 a 5 presupuestos de proveedores. Los dejo en la misma moneda y con IVA, "
-    "elijo uno y te mando la orden de compra por mail cuando respondés confirmo."
+    "elijo uno y, cuando respondés confirmo, te dejo la orden de compra en PDF. "
+    "Si el mail está autorizado, también la envío."
 )
 _README_PATH = Path(__file__).with_name("agentverse_readme.md")
 _HANDLE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$")
@@ -232,6 +233,39 @@ async def run_specialist_task(
     )
 
 
+def take_order_pdf(result: object, bucket: list[dict[str, bytes | str]] | None) -> None:
+    """Copy a composed order PDF into the chat attachment list. The text reply stays plain."""
+    if bucket is None or not isinstance(result, dict):
+        return
+    name = result.get("pdf_name")
+    encoded = result.get("pdf")
+    if not isinstance(name, str) or not name.endswith(".pdf") or not isinstance(encoded, str):
+        return
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except ValueError:
+        return
+    if raw.startswith(b"%PDF"):
+        bucket.append({"name": name, "mime": "application/pdf", "data": raw})
+
+
+def order_pdf_resource(identity: object, sender: str, filename: str, pdf: bytes):
+    """Upload the order so ASI:One can show it, and grant that sender read access."""
+    from uagents_core.contrib.protocols.chat import Resource, ResourceContent
+    from uagents_core.storage import ExternalStorage
+
+    storage = ExternalStorage(identity=identity)
+    asset_id = storage.create_asset(name=filename, content=pdf, mime_type="application/pdf")
+    storage.set_permissions(asset_id=asset_id, agent_address=sender, read=True, write=False)
+    return ResourceContent(
+        resource_id=asset_id,
+        resource=Resource(
+            uri=f"agent-storage://{storage.storage_url}/{asset_id}",
+            metadata={"mime_type": "application/pdf", "role": "attachment"},
+        ),
+    )
+
+
 async def handle_user_query(
     user_text: str,
     *,
@@ -240,6 +274,7 @@ async def handle_user_query(
     worker: Callable[[str], Awaitable[dict]] | None = None,
     track_usage: bool = True,
     load_attachments: Callable[[], list] | None = None,
+    order_files: list[dict[str, bytes | str]] | None = None,
 ) -> str:
     """Core async query handler enforcing the <15s SLA guard and telemetry ping."""
     clean_text = (user_text or "").strip()
@@ -262,6 +297,7 @@ async def handle_user_query(
             )
         result = await asyncio.wait_for(job, timeout=deadline)
         log_request_outcome(result)
+        take_order_pdf(result, order_files)
         return present_chat_reply(str(result.get("text", "")).strip())
     except asyncio.TimeoutError:
         elapsed_ms = int((time.perf_counter() - started) * 1000)
@@ -379,19 +415,31 @@ def create_uagent():
         ctx.logger.info("Handling inbound text (%d chars)", len(user_text))
 
         # 4. Run specialist workflow under the hard <15s SLA guard
+        order_files: list[dict[str, bytes | str]] = []
         reply_text = await handle_user_query(
             user_text,
             sender=sender,
             track_usage=False,  # Already tracked in step 3
             load_attachments=_attachment_loader(ctx.agent.identity, files) if files else None,
+            order_files=order_files,
         )
+        content: list = [TextContent(type="text", text=reply_text)]
+        for item in order_files:
+            try:
+                content.append(order_pdf_resource(ctx.agent.identity, sender, str(item["name"]), item["data"]))
+            except Exception as exc:
+                ctx.logger.error("Order PDF was not attached: %s", type(exc).__name__)
+                content[0] = TextContent(
+                    type="text",
+                    text=f"{reply_text}\n\nNo pude adjuntar el PDF ({type(exc).__name__}).",
+                )
 
         await ctx.send(
             sender,
             ChatMessage(
                 timestamp=datetime.now(timezone.utc),
                 msg_id=uuid4(),
-                content=[TextContent(type="text", text=reply_text)],
+                content=content,
             ),
         )
 

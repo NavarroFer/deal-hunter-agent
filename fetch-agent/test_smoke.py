@@ -121,7 +121,7 @@ class CompareTests(_Base):
         self.assertIn("**Ahorro frente al más caro:** ARS 49.000,00", reply)
         self.assertIn("ARS 1.089.000,00", reply)
         self.assertIn("Distribuidora Norte: falta validez", reply)
-        self.assertTrue(reply.endswith("¿Confirmo y envío la orden de compra a OfiMax?"))
+        self.assertTrue(reply.endswith("¿Confirmo la orden de compra para OfiMax? Te la dejo en PDF."))
         self.assertEqual(self.mock.paths("/emails"), [])
 
     def test_one_line_jury_prompt(self) -> None:
@@ -214,6 +214,7 @@ class SendTests(_Base):
         reply = self.ask("sí, confirmo")
         self.assertIn("### deal-hunter", reply)
         self.assertIn("ID de envío de Resend: `email_123`", reply)
+        self.assertIn("Te adjunto el PDF", reply)
         (call,) = self.mock.paths("/emails")
         self.assertEqual(call["headers"]["Authorization"], "Bearer re_test_key")
         self.assertTrue(call["headers"]["Idempotency-Key"].startswith(f"OC-{date.today():%Y%m%d}-"))
@@ -242,10 +243,15 @@ class SendTests(_Base):
         self.assertNotIn("owner@", card + self.ask("confirmo"))
         self.assertEqual(self.mock.paths("/emails")[0]["body"]["to"], ["owner@inbox.example"])
 
-    def test_unauthorized_recipient_gets_nothing(self) -> None:
+    def test_unauthorized_recipient_gets_the_pdf_and_no_mail(self) -> None:
         os.environ["RESEND_API_KEY"] = "re_test_key"
-        self.assertIn("no está en la lista", self.ask(REQUEST))
-        self.assertIn("No se envió", self.ask("confirmo"))
+        self.assertIn("no está autorizado", self.ask(REQUEST))
+        result = deal_hunter.run("confirmo", sender="agent1qbuyer")
+        self.assertEqual(result["status"], "delivered")
+        self.assertIn("Te adjunto el PDF", result["text"])
+        self.assertTrue(result["pdf_name"].endswith(".pdf"))
+        self.assertTrue(base64.b64decode(result["pdf"]).startswith(b"%PDF"))
+        self.assertIn("ya se entregó", deal_hunter.run("confirmo", sender="agent1qbuyer")["text"])
         self.assertEqual(self.mock.paths("/emails"), [])
 
     def test_no_confirmation_without_the_exact_words(self) -> None:
@@ -352,6 +358,27 @@ class AgentTests(_Base):
         self.assertEqual(agent.extract_user_text(frames), "")
         self.assertEqual(self.ask("   ", track_usage=True), "")
         self.assertEqual(self.mock.calls, [])
+
+    def test_order_pdf_is_published_for_the_sender_only(self) -> None:
+        storage = unittest.mock.MagicMock()
+        storage.create_asset.return_value = "11111111-1111-4111-8111-111111111111"
+        storage.storage_url = "https://agentverse.ai/v1/storage"
+        pdf = b"%PDF-1.4 order"
+        with patch("uagents_core.storage.ExternalStorage", return_value=storage):
+            resource = agent.order_pdf_resource(object(), "agent1qbuyer", "OC-1.pdf", pdf)
+        storage.create_asset.assert_called_once_with(name="OC-1.pdf", content=pdf, mime_type="application/pdf")
+        storage.set_permissions.assert_called_once_with(
+            asset_id="11111111-1111-4111-8111-111111111111",
+            agent_address="agent1qbuyer",
+            read=True,
+            write=False,
+        )
+        self.assertEqual(resource.resource.metadata["mime_type"], "application/pdf")
+        self.assertIn("11111111-1111-4111-8111-111111111111", resource.resource.uri)
+        files: list = []
+        agent.take_order_pdf({"pdf_name": "OC-1.pdf", "pdf": base64.b64encode(pdf).decode()}, files)
+        agent.take_order_pdf({"pdf_name": "nota.txt", "pdf": base64.b64encode(b"no").decode()}, files)
+        self.assertEqual(files, [{"name": "OC-1.pdf", "mime": "application/pdf", "data": pdf}])
 
     def test_placeholder_seed_detection(self) -> None:
         self.assertTrue(agent.is_placeholder_seed(""))

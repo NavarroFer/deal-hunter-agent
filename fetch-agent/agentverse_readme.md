@@ -12,7 +12,7 @@ Sirve cuando tenés varias cotizaciones de proveedores y querés ver cuál convi
 
 1. Decime qué necesitás y pegá o adjuntá de 2 a 5 presupuestos.
 2. Leé el ranking, el total con IVA y qué le falta a cada uno.
-3. Respondé `confirmo` para mandar la orden, o `cancelar` para descartarla.
+3. Respondé `confirmo` para recibir el PDF de la orden. Si el mail del proveedor está autorizado, también se envía. `cancelar` la descarta.
 
 Acepto texto, una tabla, CSV, un PDF con texto o un link `https`. Si los presupuestos vienen con los campos `Proveedor:`, `Ítem:`, `IVA:`, `Entrega:`, `Pago:` y `Validez:`, los leo directo.
 
