@@ -11,8 +11,13 @@ export type UnitPriceMatrix = {
   items: { description: string; quantity: number | null; offers: (Offer | null)[] }[];
 };
 
+// Pesos read like the rest of the page ($5.200); other currencies keep their code.
 function price(amount: number, currency: string) {
-  return new Intl.NumberFormat("es-AR", { style: "currency", currency, currencyDisplay: "code" }).format(amount);
+  if (currency !== "ARS") {
+    return new Intl.NumberFormat("es-AR", { style: "currency", currency, currencyDisplay: "code" }).format(amount);
+  }
+  const decimals = Number.isInteger(amount) ? 0 : 2;
+  return `$${amount.toLocaleString("es-AR", { minimumFractionDigits: decimals, maximumFractionDigits: 2 })}`;
 }
 
 function vatLabel(included: boolean | null) {
@@ -27,7 +32,7 @@ export function UnitPrices({ matrix, currency }: { matrix: UnitPriceMatrix; curr
     <>
       <h3>Precios unitarios por ítem</h3>
       <p className="hint">Se resalta el menor precio con IVA de cada artículo.</p>
-      <div className="scroll unit-prices">
+      <div className="scroll unit-prices" role="region" aria-label="Precios unitarios por ítem" tabIndex={0}>
         <table className="rank">
           <thead>
             <tr>
