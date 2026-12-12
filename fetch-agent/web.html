@@ -40,6 +40,9 @@
   th { font-size: .82rem; color: var(--muted); }
   td.num, th.num { text-align: right; white-space: nowrap; }
   tr.winner td { background: var(--tint); font-weight: 600; }
+  .unit-prices table { min-width: 45rem; }
+  .unit-prices small { display: block; color: var(--muted); }
+  .unit-prices td.lowest-price { background: var(--tint); }
   tr.out td { color: var(--muted); text-decoration: line-through; }
   ul { margin: 0; padding-left: 1.1rem; }
   .note { padding: .75rem .9rem; border-radius: 8px; background: var(--warn-tint); color: var(--warn); margin-top: 1rem; }
@@ -80,20 +83,23 @@ IVA: incluido
 Entrega: 7 días
 Pago: 50% anticipo
 Email: ventas@norte.example</textarea>
-    <label for="files" style="margin-top:1rem">Adjuntar presupuestos (texto, CSV o PDF)</label>
+    <label for="files" style="margin-top:1rem">Adjuntar presupuestos (TXT, CSV, Markdown o PDF)</label>
     <input id="files" type="file" multiple accept=".txt,.csv,.md,.pdf">
     <div class="actions">
       <button id="compare" type="submit">Comparar presupuestos</button>
       <button id="clear" type="button" class="quiet">Vaciar</button>
+      <button id="demo" type="button" class="quiet">Ver demo con 5 presupuestos</button>
     </div>
   </form>
   <section class="sheet" id="result" aria-live="polite">
     <h2>Todavía no hay comparación</h2>
-    <p class="muted">Dejé 3 presupuestos de ejemplo cargados. Tocá «Comparar presupuestos».</p>
+    <p class="muted">Compará tus presupuestos o explorá la demo con diez artículos cotizados por cinco proveedores.</p>
   </section>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
+const sampleText = $("text").value;
+const demoButton = $("demo");
 const el = (tag, text = "", className = "") => {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -120,11 +126,40 @@ async function ask(text, files = []) {
 function readFile(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    const byName = { pdf: "application/pdf", csv: "text/csv" }[file.name.split(".").pop().toLowerCase()];
+    const byName = { pdf: "application/pdf", csv: "text/csv", md: "text/markdown" }[file.name.split(".").pop().toLowerCase()];
     reader.onload = () => resolve({ name: file.name, mime: byName || "text/plain", data: reader.result.split(",")[1] });
     reader.onerror = () => reject(new Error(`No pude leer ${file.name}.`));
     reader.readAsDataURL(file);
   });
+}
+
+function showUnitPrices(out, unitPrices, currency) {
+  const table = document.createElement("table");
+  const head = table.createTHead().insertRow();
+  head.append(el("th", "Ítem"), el("th", "Cantidad", "num"));
+  unitPrices.suppliers.forEach((supplier) => {
+    const cell = el("th", supplier.name, "num");
+    cell.append(el("small", supplier.iva_included ? "IVA incluido" : "Sin IVA"));
+    head.append(cell);
+  });
+  const body = table.createTBody();
+  for (const item of unitPrices.items) {
+    const tr = body.insertRow();
+    const lowest = Math.min(...item.offers.map((offer) => offer.with_iva));
+    tr.append(el("td", item.description), el("td", item.quantity, "num"));
+    for (const offer of item.offers) {
+      const cell = el("td", money(offer.quoted, currency), "num");
+      if (offer.with_iva !== offer.quoted) {
+        cell.append(el("small", money(offer.with_iva, currency) + " con IVA"));
+      }
+      if (offer.with_iva === lowest) cell.classList.add("lowest-price");
+      tr.append(cell);
+    }
+  }
+  const wrap = el("div", "", "table-wrap unit-prices");
+  wrap.append(table);
+  out.append(el("h3", "Precios unitarios por ítem"),
+    el("p", "En verde figura el menor precio con IVA de cada ítem.", "muted"), wrap);
 }
 
 function showRanking(data, status) {
@@ -134,6 +169,9 @@ function showRanking(data, status) {
     ? "Ningún presupuesto es elegible"
     : `Conviene ${data.winner}: ${money(winner.total, data.currency)}`;
   out.replaceChildren(el("h2", verdict, "verdict"));
+  if (status === "demo") {
+    out.prepend(el("p", "Simulación con resultados precargados · sin conexión a IA", "note ok"));
+  }
   if (status !== "no_winner") {
     out.append(el("p", `Ahorrás ${money(data.saving, data.currency)} frente al más caro. ` +
       "Puntos: " + Object.entries(winner.parts).map(([k, v]) => `${k} ${v}`).join(", ") + ".", "muted"));
@@ -159,6 +197,7 @@ function showRanking(data, status) {
   const wrap = el("div", "", "table-wrap");
   wrap.append(table);
   out.append(wrap);
+  if (data.unit_prices) showUnitPrices(out, data.unit_prices, data.currency);
 
   const problems = data.rows.filter((r) => r.problems.length);
   if (problems.length || data.notes.length) {
@@ -199,6 +238,26 @@ function showRanking(data, status) {
   actions.append(send, cancel);
   out.append(actions, answer);
 }
+
+demoButton.addEventListener("click", async () => {
+  busy(true);
+  try {
+    const response = await fetch("/demo-comparison");
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    showRanking(result.data, result.status);
+  } catch (error) {
+    $("result").replaceChildren(el("p", error.message, "note bad"));
+  } finally {
+    busy(false);
+  }
+});
+
+$("files").addEventListener("change", () => {
+  if ($("files").files.length && $("text").value === sampleText) {
+    $("text").value = "";
+  }
+});
 
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();

@@ -17,6 +17,7 @@ from pathlib import Path
 import deal_hunter
 
 _HERE = Path(__file__).resolve().parent
+_DEMO_RESULT = _HERE.parent / "docs" / "comparacion-demo.json"
 _MAX_BODY = 4_000_000
 _SENDER = "web-local"
 
@@ -45,6 +46,12 @@ def make_server(port: int) -> ThreadingHTTPServer:
         def do_GET(self) -> None:
             if not self._local_host():
                 return self._json(403, {"error": "Solo acceso local."})
+            if self.path == "/demo-comparison":
+                try:
+                    payload = _DEMO_RESULT.read_bytes()
+                except OSError:
+                    return self._json(500, {"error": "Falta el resultado de la demo."})
+                return self._send(200, payload, "application/json; charset=utf-8")
             if self.path != "/":
                 return self._json(404, {"error": "No existe."})
             self._send(200, (_HERE / "web.html").read_bytes(), "text/html; charset=utf-8")

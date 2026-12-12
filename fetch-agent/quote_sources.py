@@ -37,7 +37,7 @@ def to_text(data: bytes, mime_type: str) -> str:
             text = "\n".join((page.extract_text() or "") for page in list(pages)[:10])
         except Exception as exc:
             raise ValueError("no pude leer el PDF") from exc
-    elif mime.startswith("text/") or mime in ("", "application/json", "application/csv"):
+    elif mime.startswith("text/") or mime in ("", "application/json", "application/csv", "application/markdown"):
         text = data.decode("utf-8", errors="replace")
         if mime == "text/html":
             text = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", text)
