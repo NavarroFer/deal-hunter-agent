@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Forwards /probar to the deployed agent, so the browser stays on one origin.
-const AGENT = process.env.AGENT_API_URL || "https://deal-hunter-agent.vercel.app";
+const AGENT = process.env.AGENT_API_URL || "https://deal-hunter-agent-api.vercel.app";
 const COOKIE = "dh_session";
 const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 
