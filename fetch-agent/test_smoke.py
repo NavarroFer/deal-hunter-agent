@@ -422,6 +422,10 @@ class AgentverseProfileTests(unittest.TestCase):
         self.assertTrue(profile["readme_path"].endswith("agentverse_readme.md"))
         self.assertTrue(Path(profile["readme_path"]).is_absolute())
 
+    def test_starter_name_falls_back(self) -> None:
+        with patch.dict(os.environ, self._env(AGENT_NAME="shipmas-specialist")):
+            self.assertEqual(agent.public_profile()["name"], "Deal Hunter")
+
     def test_env_overrides_name_and_handle(self) -> None:
         with patch.dict(os.environ, self._env(AGENT_NAME="Compras Sur", NEXT_PUBLIC_FETCH_HANDLE="@Compras-Sur")):
             profile = agent.public_profile()
