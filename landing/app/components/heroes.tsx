@@ -3,7 +3,7 @@ import { ars, pts, quotes, weights } from "../../lib/data";
 import { Actions, ConfirmOrder } from "./client";
 
 const winner = quotes[0];
-const saving = ars(Math.max(...quotes.map((q) => q.total)) - winner.total);
+const saving = Math.max(...quotes.map((q) => q.total)) - winner.total;
 const sample = "Ejemplo: 200 resmas A4. Proveedores ficticios.";
 
 export function PanelHero() {
@@ -27,7 +27,7 @@ export function PanelHero() {
             <div className="stats">
               <p><span>Conviene</span><strong>{winner.name}</strong></p>
               <p><span>Total con IVA</span><strong>{ars(winner.total)}</strong></p>
-              <p><span>Frente al más caro</span><strong>−{saving}</strong></p>
+              <p><span>Frente al más caro</span><strong>−{ars(saving)}</strong></p>
               <p><span>Entrega</span><strong>{winner.days} días</strong></p>
             </div>
             <div className="dash-grid">
@@ -50,7 +50,8 @@ export function PanelHero() {
               <div className="card bars" role="img" aria-label={quotes.map((q) => `${q.name}: ${pts(q.score)} puntos`).join(". ")}>
                 {quotes.map((q) => (
                   <div key={q.name}>
-                    <i style={{ height: `${q.score}%` }} />
+                    <b>{pts(q.score)}</b>
+                    <em><i style={{ height: `${q.score}%` }} /></em>
                     <span>{q.name.split(" ").at(-1)}</span>
                   </div>
                 ))}

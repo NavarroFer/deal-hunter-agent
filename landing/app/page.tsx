@@ -1,5 +1,7 @@
+import { Plus } from "lucide-react";
 import { weights } from "../lib/data";
-import { Actions, ThemeSwitcher } from "./components/client";
+import Link from "next/link";
+import { Actions } from "./components/client";
 import { AficheHero, PanelHero, TablaHero, TalonarioHero } from "./components/heroes";
 
 const steps = [
@@ -31,6 +33,7 @@ export default function Page() {
           <a href="#puntaje">Cómo elige</a>
           <a href="#preguntas">Preguntas</a>
         </nav>
+        <Link className="btn primary small" href="/probar">Probar</Link>
       </header>
 
       <main id="inicio">
@@ -73,7 +76,7 @@ export default function Page() {
           <div>
             {faqs.map(([q, a]) => (
               <details key={q}>
-                <summary>{q}</summary>
+                <summary>{q}<Plus aria-hidden="true" /></summary>
                 <p>{a}</p>
               </details>
             ))}
@@ -82,13 +85,12 @@ export default function Page() {
 
         <section className="block close">
           <h2>Probalo con tu próxima compra</h2>
-          <p>Copiá el ejemplo, cambiá los proveedores por los tuyos y mirá quién gana.</p>
+          <p>Ya viene con tres presupuestos cargados. Cambialos por los tuyos y mirá quién gana.</p>
           <Actions />
         </section>
       </main>
 
       <footer>Deal Hunter Agent. Responde en español.</footer>
-      <ThemeSwitcher />
     </>
   );
 }

@@ -16,7 +16,7 @@ Small businesses and shops in Argentina. Whoever buys supplies compares quotes b
 
 ## Product Purpose
 
-Deal Hunter Agent takes 2 to 5 supplier quotes for one purchase, compares them on equal terms, picks the best one, writes the purchase order and emails it after the buyer confirms. The landing succeeds when a visitor tries the agent in ASI:One.
+Deal Hunter Agent takes 2 to 5 supplier quotes for one purchase, compares them on equal terms, picks the best one, writes the purchase order and emails it after the buyer confirms. The landing succeeds when a visitor tries the product on `/probar`.
 
 ## Positioning
 

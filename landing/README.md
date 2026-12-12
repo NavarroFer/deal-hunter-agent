@@ -14,6 +14,14 @@ npm run dev
 | Talonario | `/?tema=talonario` |
 | Afiche | `/?tema=afiche` |
 
+## Probar el producto
+
+`/probar` usa el agente publicado. El navegador habla con `/api/agent`, que reenvía al agente.
+
+- Por defecto apunta a `https://deal-hunter-agent.vercel.app`.
+- Para usar uno local: corré `python3 web.py` en `fetch-agent/` y poné `AGENT_API_URL=http://127.0.0.1:8788`.
+- El agente solo envía órdenes a direcciones autorizadas. Para mostrar un envío en una demo, definí `PO_TEST_RECIPIENT` en el proyecto del agente.
+
 ## Vercel
 
 - **Root Directory:** `landing`

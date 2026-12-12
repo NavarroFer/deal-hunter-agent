@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Courier_Prime, League_Gothic, Libre_Franklin, Manrope, Saira, Saira_Extra_Condensed } from "next/font/google";
 import type { ReactNode } from "react";
+import { ThemeSwitcher } from "./components/client";
 import "./globals.css";
 
 const manrope = Manrope({ subsets: ["latin"], variable: "--f-manrope" });
@@ -29,7 +30,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: pickTheme }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <ThemeSwitcher />
+      </body>
     </html>
   );
 }
