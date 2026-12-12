@@ -76,6 +76,7 @@ Los valores van en `.env` (ignorado por git). Las del agente se leen en `fetch-a
 | --- | --- |
 | `AGENT_SEED` | Obligatoria para `agent.py`: define la dirección del agente |
 | `AGENT_NAME`, `AGENT_PORT`, `AGENT_MAILBOX` | Nombre público (por defecto `deal-hunter`, también si quedó `shipmas-specialist` o `Deal Hunter`; hasta 32 caracteres), puerto (8001) y mailbox. Con el mailbox prendido, al conectar en el inspector se publican la descripción y el README de `fetch-agent/agentverse_readme.md`. Las respuestas del chat de ASI:One abren con ese nombre |
+| `AGENT_ENDPOINT` | URL pública `https` del webhook. Si está puesta, el agente la anuncia y no abre el inspector. La usa el sandbox `deal-hunter-mdp`, que recibe por Luxor y tiene el mailbox apagado |
 | `AGENT_SLA_SECONDS` | Tope de respuesta del chat (15) |
 | `ALLOW_DEV_SEED` | `true` permite arrancar con el seed de desarrollo |
 | `RESEND_API_KEY` | Necesaria para enviar la orden |

@@ -35,10 +35,27 @@ También se puede lanzar a mano desde GitHub Actions (solo sobre `main`).
 
 En GitHub (Settings > Secrets and variables > Actions) necesita:
 
-- Secreto `LUXOR_API_KEY`
-- Variable `LUXOR_SESSION_ID`
+- Secreto `LUXOR_API_KEY`. Es de la misma cuenta de Luxor que ve los dos sandboxes. No hace falta otra clave por instancia.
+- Variable `LUXOR_SESSION_ID`. Desde el 2026-12-12 a las 16:27 UTC apunta al sandbox `deal-hunter-mdp`.
 
-**Lo que no está en el repo:** cómo crear el sandbox. `update.sh` da por hecho que ya existen `/home/tenki/fetch-agent/.venv` y un proceso supervisor que relanza `.venv/bin/python -u agent.py` y tiene las claves en su entorno. Si el sandbox se borra, hay que rearmarlo a mano. Un cambio de claves se hace en el supervisor, no en este repo.
+Ese sandbox se creó el 2026-12-12 a las 18:49 UTC, después de que la variable se hubiera cargado a las 16:07 UTC con el sandbox anterior `deal-hunter-agent`. Por eso los deploys de esa tarde, incluido el de las 19:21 UTC, actualizaron la instancia vieja. El deploy manual [49016408565](https://github.com/NavarroFer/deal-hunter-agent/actions/runs/49016408565) ya publicó `main` en `deal-hunter-mdp`. El primero de esa corrida falló porque al virtualenv le faltaba `pip`; se instaló y el segundo terminó bien.
+
+`deal-hunter-agent` quedó en pausa. El snapshot vence el 2026-12-19 a las 19:31 UTC. Mientras esté pausado, el agente personal de Agentverse no responde, porque sigue apuntando a ese sandbox.
+
+En `deal-hunter-mdp` el código vive en `/home/tenki/app`, con un enlace `/home/tenki/fetch-agent` para que `update.sh` lo encuentre. Lo reinicia el servicio systemd `deal-hunter-team` (`Restart=always`), que ejecuta el mismo ciclo `.venv/bin/python -u agent.py` que espera el script. El proceso que quedó corriendo anuncia el webhook en el código. `AGENT_ENDPOINT` ya está en el `.env` privado. Cuando este cambio entre a `main`, el deploy lo va a leer de ahí. Hasta ese merge, un deploy automático vuelve a publicar el agente sin la URL pública.
+
+**Lo que no está en el repo:** cómo crear el sandbox. `update.sh` da por hecho que ya existen `/home/tenki/fetch-agent/.venv` (con `pip`) y un proceso supervisor que relanza `.venv/bin/python -u agent.py` y tiene las claves en su entorno. Si el sandbox se borra, hay que rearmarlo a mano. Un cambio de claves se hace en el supervisor, no en este repo.
+
+## Revisión del 2026-12-12
+
+En Vercel no hubo una instancia nueva después de las 13:07 ART. Los dos proyectos ya existían y el push a `main` de esa tarde los publicó:
+
+| Proyecto | Producción | Último deploy de ese día |
+| --- | --- | --- |
+| `deal-hunter-landing` | <https://deal-hunter-agent.vercel.app> | 16:16 ART |
+| `deal-hunter-agent` | <https://deal-hunter-agent-api.vercel.app> | 16:21 ART |
+
+No hay otra variable de destino que cambiar ni un proyecto viejo que apagar.
 
 ## Verificar después de publicar
 
