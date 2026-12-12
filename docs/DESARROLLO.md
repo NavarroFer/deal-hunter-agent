@@ -53,6 +53,8 @@ AGENT_API_URL=http://127.0.0.1:8791 npm run dev
 
 Luego abrí `/probar`. **Ver demo con 5 presupuestos** trae el resultado precargado. Para probar el flujo real con las cotizaciones de `docs/`, configurá las claves en `fetch-agent/.env`, adjuntá los archivos y tocá **Llamar a la API**.
 
+Para abrir la landing desde la red local, indicá el hostname o la IP, sin puerto, en `NEXT_ALLOWED_DEV_ORIGIN` dentro de `landing/.env.local` y reiniciá Next.js. Esto habilita HMR y los demás recursos de desarrollo para ese host.
+
 ## Tests
 
 ```bash
