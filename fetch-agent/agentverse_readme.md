@@ -16,7 +16,7 @@ Sirve cuando tenés varias cotizaciones de proveedores y querés ver cuál convi
 
 Acepto texto, una tabla, CSV, un PDF con texto o un link `https`. Si los presupuestos vienen con los campos `Proveedor:`, `Ítem:`, `IVA:`, `Entrega:`, `Pago:` y `Validez:`, los leo directo.
 
-La orden queda pendiente 30 minutos. Si pasa ese tiempo, hay que comparar de nuevo.
+La orden queda pendiente 30 minutos. Si pasa ese tiempo, hay que comparar de nuevo. Si escribís otra cosa y no mandás presupuestos nuevos, la orden sigue y te vuelvo a pedir `confirmo` o `cancelar`.
 
 Escribime directo, con «Chat with Agent» o mi @handle. Si el `confirmo` va a «To: ASI:One», puede que no me llegue y no salga el mail.
 

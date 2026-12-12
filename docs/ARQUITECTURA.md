@@ -49,12 +49,12 @@ Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` m
 
 ## Recorrido de una compra
 
-1. **Entrada.** Texto, tabla markdown, adjuntos (texto, CSV, PDF) o links `https`.
+1. **Entrada.** Texto, tabla markdown, adjuntos (texto, CSV, PDF) o links `https`. Si hay más de un archivo o link, se leen a la vez.
 2. **Separar.** `quotes.split_message` divide el mensaje en «qué necesito» y un bloque por presupuesto.
-3. **Leer.** Si todos los bloques tienen campos `Proveedor: …` completos, se leen con reglas locales. Si no, y hay modelo configurado, el modelo extrae un JSON. El modelo solo extrae: las cuentas y el ranking son código. Un email que devuelva el modelo vale solo si aparece en el texto del usuario.
-4. **Normalizar.** Una moneda (la cotización que diga el mensaje, o `open.er-api.com`) y con IVA (21% si el presupuesto no da la tasa).
+3. **Leer.** Si todos los bloques tienen campos `Proveedor: …` completos, se leen con reglas locales. Si no, y hay modelo configurado, el modelo extrae un JSON. Si queda menos de un segundo de plazo, no se llama al modelo. El modelo solo extrae: las cuentas y el ranking son código. Un email que devuelva el modelo vale solo si aparece en el texto del usuario.
+4. **Normalizar.** Una moneda (la cotización que diga el mensaje, o `open.er-api.com`) y con IVA (21% si el presupuesto no da la tasa). La tasa de referencia se reutiliza 10 minutos. Si falta más de una, se piden juntas.
 5. **Puntuar.** Precio 50, entrega 25, pago 15, datos completos 10. No pueden ganar los vencidos ni los que cotizan menos cantidad que la pedida (esto último se evalúa solo en presupuestos de un ítem).
-6. **Preguntar.** El ranking queda como orden pendiente de ese remitente durante 30 minutos.
+6. **Preguntar.** El ranking queda como orden pendiente de ese remitente durante 30 minutos. Si escribe otra cosa y no manda presupuestos nuevos, la orden sigue y el agente repite el ganador.
 7. **Confirmar.** `confirmo` manda la orden por Resend y devuelve el ID de envío. `cancelar` la descarta.
 
 ## Estados de la respuesta
@@ -64,7 +64,7 @@ Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` m
 | `status` | Significa |
 | --- | --- |
 | `needs_input` | Faltan presupuestos, no se pudieron leer o falta una cotización de moneda |
-| `awaiting_confirmation` | Hay ganador y espera `confirmo` o `cancelar` |
+| `awaiting_confirmation` | Hay ganador y espera `confirmo` o `cancelar`. Un mensaje sin presupuestos nuevos vuelve a pedir lo mismo |
 | `no_winner` | Ninguno es elegible |
 | `sent` | Orden enviada por mail, con el PDF en la misma respuesta |
 | `delivered` | El mail no estaba autorizado; la respuesta trae el PDF y la orden queda cerrada |
