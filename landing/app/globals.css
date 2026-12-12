@@ -146,6 +146,13 @@ mark { background: var(--win); color: inherit; padding: .15em .45em; border-radi
 .close p { font-weight: 600; }
 .close .actions { justify-content: center; margin-top: .5rem; }
 .close .btn.primary { background: var(--ink); border-color: var(--ink); }
+.agent-band { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2rem; padding: clamp(3rem, 6vw, 5rem) clamp(1.25rem, 5vw, 4rem); background: var(--accent); color: #fff; }
+.agent-band h2 { margin-bottom: 1rem; }
+.agent-band .actions { margin-top: 0; }
+.agent-band :focus-visible { outline-color: #fff; }
+.btn.light { background: #fff; border-color: #fff; color: var(--ink); }
+.btn.outline { border-color: #fff; color: #fff; }
+.btn.outline:hover { background: rgb(255 255 255 / .12); }
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1rem; padding: 1rem clamp(1.25rem, 5vw, 4rem); background: var(--ink); color: #fff; font-size: .9rem; }
 footer a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 footer span { align-self: center; }

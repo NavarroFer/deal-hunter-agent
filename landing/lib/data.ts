@@ -35,3 +35,5 @@ export const pts = (n: number) => n.toLocaleString("es-AR", { minimumFractionDig
 
 export const repoUrl = "https://github.com/NavarroFer/deal-hunter-agent";
 export const agentUrl = process.env.NEXT_PUBLIC_AGENT_URL ?? "";
+export const agentProfileUrl =
+  "https://agentverse.ai/agents/details/agent1qvm22vx4pv2eagdgv7eaxw96jtn76752ae9syucty2qfa9j6p0m2we9r8qm/profile";
