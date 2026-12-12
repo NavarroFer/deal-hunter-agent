@@ -214,16 +214,30 @@ def _compare(sender: str, text: str, attachments: list[tuple[str, str, bytes]],
     except ValueError as exc:
         return _result(str(exc), "needs_input")
     ranked = q.evaluate(priced, base, rates, wanted, date.today())
-    need = re.sub(r"https?://\S+", "", need).split("\n")[0].strip()[:160]
+    need = re.sub(r"https?://\S+", "", need).split("\n")[0]
+    need = re.sub(r"[,;:.]?\s*\bcompar\w*.*$", "", need, flags=re.IGNORECASE).strip(" :,;")[:160]
     card = _card(ranked, need, base, notes + fx_notes)
     footer = f"`lectura: {method}`"
     winner = ranked[0]
     with _lock:
         _pending.pop(sender, None)
         _sent.pop(sender, None)
+    # The same ranking as structured data, for the web front end.
+    data = {
+        "need": need, "currency": base, "notes": notes + fx_notes, "method": method,
+        "winner": winner.supplier,
+        "saving": max(x.comparable for x in ranked) - winner.comparable,
+        "rows": [{
+            "supplier": x.supplier, "total": x.comparable, "delivery_days": x.delivery_days,
+            "payment": x.payment, "score": round(x.score, 1), "eligible": x.eligible,
+            "parts": {name: round(value, 1) for name, value in x.parts.items()},
+            "problems": ([f"falta {', '.join(x.missing())}"] if x.missing() else []) + x.warnings,
+        } for x in ranked],
+    }
     if not winner.eligible:
-        return _result(f"{card}\n\nNinguno es elegible, así que no preparo ninguna orden. "
-                       f"Pediles presupuestos nuevos.\n\n{footer}", "no_winner", method)
+        return {**_result(f"{card}\n\nNinguno es elegible, así que no preparo ninguna orden. "
+                          f"Pediles presupuestos nuevos.\n\n{footer}", "no_winner", method),
+                "data": data}
 
     to, is_test = purchase_order.recipient_for(winner.email)
     buyer = re.search(r"comprador\s*:\s*([^;\n|.]+)", text, re.IGNORECASE)
@@ -251,11 +265,12 @@ def _compare(sender: str, text: str, attachments: list[tuple[str, str, bytes]],
         delivery = "Ojo: el presupuesto ganador no trae email, así que no voy a poder enviarla."
     else:
         delivery = f"Ojo: {winner.email} no está en la lista de destinatarios autorizados del agente."
-    return _result(
+    data.update(delivery_note=delivery, sendable=bool(to))
+    return {**_result(
         f"{card}\n\n{delivery}\n\n{footer}\n\nRespondé «confirmo» o «cancelar».\n"
         f"¿Confirmo y envío la orden de compra a {winner.supplier}?",
         "awaiting_confirmation", method,
-    )
+    ), "data": data}
 
 
 def _confirm(sender: str, deadline: float) -> dict[str, Any]:

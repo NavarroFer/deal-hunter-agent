@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Deal Hunter Agent</title>
+<style>
+  :root {
+    --ink: #14261f; --muted: #4a5d55; --paper: #f4f6f4; --sheet: #fff; --line: #d3dcd7;
+    --green: #0f6b4a; --green-dark: #0a4f37; --tint: #e3f2ea; --warn: #7a4b00; --warn-tint: #fff1d6;
+    --bad: #9b1c1c; --bad-tint: #fde8e8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--paper); accent-color: var(--green); }
+  ::selection { background: #b9e3cf; }
+  header { padding: 1.25rem clamp(1rem, 4vw, 2.5rem); background: var(--ink); color: #fff; }
+  h1 { margin: 0; font-size: 1.5rem; letter-spacing: -.01em; }
+  header p { margin: .15rem 0 0; color: #c5d8cf; }
+  main { display: grid; grid-template-columns: minmax(19rem, 27rem) minmax(0, 1fr); gap: 2rem; padding: 1.75rem clamp(1rem, 4vw, 2.5rem) 4rem; align-items: start; }
+  @media (max-width: 52rem) { main { grid-template-columns: minmax(0, 1fr); } }
+  h2 { font-size: 1.1rem; margin: 0 0 .5rem; text-wrap: balance; }
+  h3 { font-size: .95rem; margin: 1.75rem 0 .5rem; }
+  label { display: block; font-weight: 600; margin-bottom: .35rem; }
+  textarea { width: 100%; min-height: 30rem; resize: vertical; padding: .85rem; font: 13.5px/1.55 ui-monospace, Menlo, monospace; color: var(--ink); caret-color: var(--green); background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; }
+  input[type=file] { display: block; margin: .35rem 0 0; font: inherit; max-width: 100%; }
+  .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+  button { font: inherit; font-weight: 600; padding: .6rem 1.15rem; border-radius: 8px; border: 1px solid var(--green); background: var(--green); color: #fff; cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--green-dark); }
+  button.quiet { background: transparent; color: var(--green-dark); }
+  button.quiet:hover:not(:disabled) { background: var(--tint); }
+  button:disabled { opacity: .55; cursor: progress; }
+  :focus-visible { outline: 3px solid #e0a100; outline-offset: 2px; }
+  .sheet { background: var(--sheet); border: 1px solid var(--line); border-radius: 10px; padding: clamp(1rem, 3vw, 1.75rem); min-height: 20rem; }
+  .muted { color: var(--muted); }
+  .verdict { font-size: clamp(1.75rem, 3.5vw, 2.25rem); line-height: 1.2; letter-spacing: -.015em; margin: 0 0 .35rem; text-wrap: balance; }
+  .table-wrap { overflow-x: auto; margin-top: 1.25rem; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: .6rem .65rem; border-bottom: 1px solid var(--line); }
+  th { font-size: .82rem; color: var(--muted); }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  tr.winner td { background: var(--tint); font-weight: 600; }
+  tr.out td { color: var(--muted); text-decoration: line-through; }
+  ul { margin: 0; padding-left: 1.1rem; }
+  .note { padding: .75rem .9rem; border-radius: 8px; background: var(--warn-tint); color: var(--warn); margin-top: 1rem; }
+  .note.ok { background: var(--tint); color: var(--green-dark); }
+  .note.bad { background: var(--bad-tint); color: var(--bad); }
+  .message { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Deal Hunter Agent</h1>
+  <p>Compará presupuestos, elegí proveedor y enviá la orden de compra.</p>
+</header>
+<main>
+  <form id="form">
+    <label for="text">Tu compra y de 2 a 5 presupuestos</label>
+    <textarea id="text" spellcheck="false">Necesito 200 resmas A4, comparame estas 3 cotizaciones
+
+Proveedor: Papelera Sur
+Ítem: Resma A4 75g | 200 | $4.500
+IVA: no incluido
+Entrega: 3 días
+Pago: 30 días
+Validez: 31/01/2027
+Email: ventas@papelerasur.example
+
+Proveedor: OfiMax
+Ítem: Resma A4 75g | 200 | $5.200
+IVA: incluido
+Entrega: 2 días
+Pago: contado
+Validez: 31/01/2027
+Email: ventas@ofimax.example
+
+Proveedor: Distribuidora Norte
+Ítem: Resma A4 75g | 200 | $4.900
+IVA: incluido
+Entrega: 7 días
+Pago: 50% anticipo
+Email: ventas@norte.example</textarea>
+    <label for="files" style="margin-top:1rem">Adjuntar presupuestos (texto, CSV o PDF)</label>
+    <input id="files" type="file" multiple accept=".txt,.csv,.md,.pdf">
+    <div class="actions">
+      <button id="compare" type="submit">Comparar presupuestos</button>
+      <button id="clear" type="button" class="quiet">Vaciar</button>
+    </div>
+  </form>
+  <section class="sheet" id="result" aria-live="polite">
+    <h2>Todavía no hay comparación</h2>
+    <p class="muted">Dejé 3 presupuestos de ejemplo cargados. Tocá «Comparar presupuestos».</p>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, text = "", className = "") => {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+};
+const money = (n, currency) =>
+  `${currency} ${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const clean = (text) => text.replace(/^### .*\n+/, "").replace(/[`*]/g, "");
+
+const busy = (on) => document.querySelectorAll("button").forEach((b) => (b.disabled = on));
+
+async function ask(text, files = []) {
+  const response = await fetch("/message", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, files }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    const byName = { pdf: "application/pdf", csv: "text/csv" }[file.name.split(".").pop().toLowerCase()];
+    reader.onload = () => resolve({ name: file.name, mime: byName || "text/plain", data: reader.result.split(",")[1] });
+    reader.onerror = () => reject(new Error(`No pude leer ${file.name}.`));
+    reader.readAsDataURL(file);
+  });
+}
+
+function showRanking(data, status) {
+  const out = $("result");
+  const winner = data.rows[0];
+  const verdict = status === "no_winner"
+    ? "Ningún presupuesto es elegible"
+    : `Conviene ${data.winner}: ${money(winner.total, data.currency)}`;
+  out.replaceChildren(el("h2", verdict, "verdict"));
+  if (status !== "no_winner") {
+    out.append(el("p", `Ahorrás ${money(data.saving, data.currency)} frente al más caro. ` +
+      "Puntos: " + Object.entries(winner.parts).map(([k, v]) => `${k} ${v}`).join(", ") + ".", "muted"));
+  }
+
+  const table = document.createElement("table");
+  const head = table.createTHead().insertRow();
+  for (const [name, numeric] of [["Proveedor"], [`Total con IVA (${data.currency})`, 1], ["Entrega", 1], ["Pago"], ["Puntaje", 1]]) {
+    head.append(el("th", name, numeric ? "num" : ""));
+  }
+  const body = table.createTBody();
+  data.rows.forEach((row, index) => {
+    const tr = body.insertRow();
+    tr.className = !row.eligible ? "out" : index === 0 ? "winner" : "";
+    tr.append(
+      el("td", row.supplier),
+      el("td", money(row.total, "").trim(), "num"),
+      el("td", row.delivery_days === null ? "?" : `${row.delivery_days} días`, "num"),
+      el("td", row.payment || "?"),
+      el("td", row.score.toFixed(1), "num"),
+    );
+  });
+  const wrap = el("div", "", "table-wrap");
+  wrap.append(table);
+  out.append(wrap);
+
+  const problems = data.rows.filter((r) => r.problems.length);
+  if (problems.length || data.notes.length) {
+    const list = document.createElement("ul");
+    problems.forEach((r) => list.append(el("li", `${r.supplier}: ${r.problems.join("; ")}.`)));
+    data.notes.forEach((n) => list.append(el("li", n)));
+    out.append(el("h3", "Faltantes y riesgos"), list);
+  }
+
+  if (status !== "awaiting_confirmation") return;
+  out.append(el("h3", `¿Confirmo y envío la orden de compra a ${data.winner}?`),
+    el("div", data.delivery_note, data.sendable ? "note ok" : "note"));
+  const actions = el("div", "", "actions");
+  const send = el("button", `Enviar orden a ${data.winner}`);
+  send.type = "button";
+  send.disabled = !data.sendable;
+  const cancel = el("button", "Cancelar", "quiet");
+  cancel.type = "button";
+  const answer = el("div");
+  const reply = async (word) => {
+    busy(true);
+    answer.replaceChildren(el("div", word === "confirmo" ? "Enviando…" : "Cancelando…", "note"));
+    let done = false;
+    try {
+      const result = await ask(word);
+      done = result.status !== "send_failed";
+      const tone = result.status === "sent" ? "note ok message" : "note message";
+      answer.replaceChildren(el("div", clean(result.text), tone));
+    } catch (error) {
+      answer.replaceChildren(el("div", error.message, "note bad"));
+    } finally {
+      busy(false);
+      if (done) { send.disabled = true; cancel.disabled = true; }
+    }
+  };
+  send.addEventListener("click", () => reply("confirmo"));
+  cancel.addEventListener("click", () => reply("cancelar"));
+  actions.append(send, cancel);
+  out.append(actions, answer);
+}
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  busy(true);
+  $("result").replaceChildren(el("h2", "Comparando…"));
+  try {
+    const files = await Promise.all([...$("files").files].slice(0, 5).map(readFile));
+    const result = await ask($("text").value, files);
+    if (result.data) showRanking(result.data, result.status);
+    else $("result").replaceChildren(el("div", clean(result.text), "message"));
+  } catch (error) {
+    $("result").replaceChildren(el("div", `${error.message} Revisá que el servidor siga abierto.`, "note bad"));
+  } finally {
+    document.querySelectorAll("#form button").forEach((b) => (b.disabled = false));
+  }
+});
+
+$("clear").addEventListener("click", () => {
+  $("text").value = "";
+  $("files").value = "";
+  $("text").focus();
+});
+</script>
+</body>
+</html>

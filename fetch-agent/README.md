@@ -10,6 +10,14 @@ Necesito 200 resmas A4, comparame: Proveedor: Papelera Sur; Ítem: Resma A4 75g 
 
 Then reply `confirmo`. Expected winner: **OfiMax**, ARS 49.000 cheaper than the most expensive quote once VAT is added. The same three quotes are in [`examples/`](./examples/).
 
+## Web front end
+
+```bash
+.venv/bin/python web.py      # http://127.0.0.1:8788
+```
+
+Same logic as the chat agent: paste or attach the quotes, see the ranking, then send or cancel the order. Local only. "Enviar orden" sends a real email when Resend is configured.
+
 ## How it works
 
 1. **Input:** pasted text, a markdown table, text/CSV/PDF attachments or `https` links.
