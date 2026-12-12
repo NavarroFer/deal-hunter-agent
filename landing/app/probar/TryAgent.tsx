@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, type DragEvent, useRef, useState } from "react";
+import { type CSSProperties, type DragEvent, useEffect, useRef, useState } from "react";
 import { ars, weights } from "../../lib/data";
 import { attach, type Attachment, MAX_DATA, MAX_FILES, rejection } from "./files";
 import { Upload } from "./Upload";
@@ -30,7 +30,13 @@ type Ranking = {
 
 type Reply = { text: string; status: string; data?: Ranking; pdf?: string; pdf_name?: string };
 
-const clean = (text: string) => text.replace(/^### .*\n+/, "").replace(/[`*_]{1,2}(?=\S)|(?<=\S)[`*_]{1,2}/g, "");
+// Strips only paired markdown, so masked addresses (f***@dominio) and file_names survive.
+const clean = (text: string) =>
+  text
+    .replace(/^### .*\n+/, "")
+    .replace(/(?<!\*)\*\*(?![*\s])([^*\n]+?)(?<!\s)\*\*(?!\*)/g, "$1")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(/^_(.+)_$/gm, "$1");
 const money = (n: number, currency: string) =>
   currency === "ARS" ? ars(Math.round(n)) : `${currency} ${n.toLocaleString("es-AR")}`;
 
@@ -44,7 +50,9 @@ async function ask(text: string, files: Attachment[] = [], mode: Mode = "standar
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, files }),
     },
-  );
+  ).catch(() => {
+    throw new Error("No pude conectarme. Revisá tu internet y probá de nuevo.");
+  });
   const result = await response.json().catch(() => ({ error: "La respuesta llegó incompleta." }));
   if (!response.ok || result.error) throw new Error(result.error ?? "No pude completar el pedido.");
   return result;
@@ -60,6 +68,12 @@ export function TryAgent() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"" | "compare" | "answer">("");
   const result = useRef<HTMLElement>(null);
+  const outcome = useRef<HTMLDivElement>(null);
+
+  // The confirm buttons disable themselves; keep keyboard focus on what they produced.
+  useEffect(() => {
+    if (answer) outcome.current?.focus();
+  }, [answer]);
 
   function add(added: File[]) {
     const problems = added.map(rejection).filter(Boolean);
@@ -101,9 +115,13 @@ export function TryAgent() {
     }
   }
 
-  // The result sits below the form; bring it into view once it has rendered.
+  // The result sits below the form; bring it into view once it has rendered. It also takes
+  // focus, because the button that was pressed is disabled while the agent works.
   function showResult() {
-    requestAnimationFrame(() => result.current?.scrollIntoView({ block: "start" }));
+    requestAnimationFrame(() => {
+      result.current?.scrollIntoView({ block: "start" });
+      result.current?.focus({ preventScroll: true });
+    });
   }
 
   function clear() {
@@ -111,6 +129,8 @@ export function TryAgent() {
     setNeed("");
     setRejected("");
     setError("");
+    setReply(null);
+    setAnswer(null);
   }
 
   async function respond(word: "confirmo" | "cancelar") {
@@ -127,6 +147,12 @@ export function TryAgent() {
 
   const data = reply?.data;
   const settled = answer !== null && answer.status !== "send_failed";
+  const title = !data
+    ? ""
+    : reply?.status === "no_winner"
+      ? "Ningún presupuesto se puede elegir"
+      : `Conviene ${data.winner}: ${money(data.rows[0].total, data.currency)}`;
+  const announcement = busy === "compare" ? "Comparando…" : error || title || (reply ? clean(reply.text) : "");
 
   return (
     <div className="try-grid">
@@ -156,9 +182,15 @@ export function TryAgent() {
 
         <label className="need">
           Qué necesitás comprar (opcional)
-          <input value={need} maxLength={120} placeholder="200 resmas A4" onChange={(e) => setNeed(e.target.value)} />
-          <span className="hint">Si indicás una cantidad, el agente la tiene en cuenta al comparar.</span>
+          <input
+            value={need}
+            maxLength={120}
+            placeholder="200 resmas A4"
+            aria-describedby="need-hint"
+            onChange={(e) => setNeed(e.target.value)}
+          />
         </label>
+        <p className="hint" id="need-hint">Si indicás una cantidad, el agente la tiene en cuenta al comparar.</p>
 
         <div className="actions">
           <button className="btn primary" type="submit" disabled={busy !== ""}>
@@ -167,12 +199,19 @@ export function TryAgent() {
           <button className="btn secondary" type="button" disabled={busy !== ""} onClick={() => compare("demo")}>
             Ver demo con 5 presupuestos
           </button>
-          <button className="btn secondary" type="button" onClick={clear}>Vaciar</button>
+          <button className="btn secondary" type="button" disabled={busy !== ""} onClick={clear}>Vaciar</button>
           <p className="hint">Lo que subas se envía al agente para compararlo.</p>
         </div>
       </form>
 
-      <section className="panel result" ref={result} aria-live="polite" aria-busy={busy === "compare"}>
+      <p className="sr-only" role="status">{announcement}</p>
+      <section
+        className="panel result"
+        ref={result}
+        tabIndex={-1}
+        aria-label="Resultado de la comparación"
+        aria-busy={busy === "compare"}
+      >
         {busy === "compare" ? (
           <>
             <h2>Comparando…</h2>
@@ -191,24 +230,19 @@ export function TryAgent() {
         ) : (
           <>
             {reply.status === "demo" && <p className="note">Simulación con cinco presupuestos.</p>}
-            {data.method?.startsWith("OpenAI · ") && <p className="note">{data.method}</p>}
-            <h2>
-              {reply.status === "no_winner"
-                ? "Ningún presupuesto se puede elegir"
-                : `Conviene ${data.winner}: ${money(data.rows[0].total, data.currency)}`}
-            </h2>
-            {reply.status !== "no_winner" && (
+            <h2>{title}</h2>
+            {reply.status !== "no_winner" && data.saving > 0 && (
               <p>Ahorrás {money(data.saving, data.currency)} frente al más caro.</p>
             )}
             <div className="scroll">
-              <table className="rank">
+              <table className="rank" aria-label="Ranking de proveedores">
                 <thead>
                   <tr>
-                    <th>Proveedor</th>
-                    <th className="num">Total con IVA</th>
-                    <th className="num extra">Entrega</th>
-                    <th className="extra">Pago</th>
-                    <th className="num">Puntos</th>
+                    <th scope="col">Proveedor</th>
+                    <th scope="col" className="num">Total con IVA</th>
+                    <th scope="col" className="num extra">Entrega</th>
+                    <th scope="col" className="extra">Pago</th>
+                    <th scope="col" className="num">Puntos</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -238,6 +272,7 @@ export function TryAgent() {
             </div>
             <p className="hint">
               Puntaje sobre 100: {weights.map((w) => `${w.label.toLowerCase()} ${w.max}`).join(", ")}.
+              {data.method?.startsWith("OpenAI · ") && ` Lectura: ${data.method}.`}
             </p>
 
             {data.unit_prices && <UnitPrices matrix={data.unit_prices} currency={data.currency} />}
@@ -256,7 +291,7 @@ export function TryAgent() {
 
             {reply.status === "awaiting_confirmation" && (
               <>
-                <h3>¿Armo la orden en PDF para {data.winner}?</h3>
+                <h3>{data.sendable ? "¿Confirmo" : "¿Armo"} la orden {data.sendable ? "" : "en PDF "}para {data.winner}?</h3>
                 <p>{data.delivery_note}</p>
                 {!data.sendable && (
                   <p className="hint">
@@ -270,7 +305,9 @@ export function TryAgent() {
                     disabled={busy !== "" || settled}
                     onClick={() => respond("confirmo")}
                   >
-                    {busy === "answer" ? "Armando…" : "Quiero el PDF de la orden"}
+                    {data.sendable
+                      ? busy === "answer" ? "Enviando…" : "Confirmar y enviar la orden"
+                      : busy === "answer" ? "Armando…" : "Quiero el PDF de la orden"}
                   </button>
                   <button
                     className="btn secondary"
@@ -283,11 +320,19 @@ export function TryAgent() {
                 </div>
               </>
             )}
-            {answer && <p className={`note ${answer.status === "sent" || answer.status === "delivered" ? "sent" : ""}`}>{clean(answer.text)}</p>}
-            {answer?.pdf && answer.pdf_name && (
-              <a className="btn primary" download={answer.pdf_name} href={`data:application/pdf;base64,${answer.pdf}`}>
-                Descargar {answer.pdf_name}
-              </a>
+            {answer && (
+              <div className="outcome" ref={outcome} tabIndex={-1}>
+                <p className={`note ${answer.status === "sent" || answer.status === "delivered" ? "sent" : answer.status === "send_failed" ? "bad" : ""}`}>
+                  {clean(answer.text)}
+                </p>
+                {answer.pdf && answer.pdf_name && (
+                  <div className="actions">
+                    <a className="btn primary" download={answer.pdf_name} href={`data:application/pdf;base64,${answer.pdf}`}>
+                      Descargar {answer.pdf_name}
+                    </a>
+                  </div>
+                )}
+              </div>
             )}
             {error && <p className="note bad">{error}</p>}
           </>
