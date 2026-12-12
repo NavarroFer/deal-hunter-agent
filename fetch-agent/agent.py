@@ -17,8 +17,10 @@ import asyncio
 import base64
 import logging
 import os
+import re
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Awaitable, Callable, Sequence
 from uuid import uuid4
 
@@ -43,6 +45,19 @@ _PLACEHOLDER_SEEDS = {
     "replace-with-a-random-seed-phrase",
     "shipmas-dev-seed-change-me",
 }
+
+# Public Agentverse listing. The name is what ASI:One shows; the library
+# derives the address from AGENT_SEED, so renaming does not move the agent.
+DEFAULT_AGENT_NAME = "Deal Hunter"
+DEFAULT_AGENT_HANDLE = "deal-hunter"
+AGENT_DESCRIPTION = (
+    "Comparás de 2 a 5 presupuestos de proveedores. Los dejo en la misma moneda y con IVA, "
+    "elijo uno y te mando la orden de compra por mail cuando respondés confirmo."
+)
+_README_PATH = Path(__file__).with_name("agentverse_readme.md")
+_HANDLE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$")
+_PLACEHOLDER_HANDLES = {"", "your-agent-handle", "yourhandle"}
+
 
 def _float_env(name: str, default: float) -> float:
     raw = os.getenv(name, "").strip()
@@ -69,6 +84,37 @@ def _int_env(name: str, default: int) -> int:
 def is_placeholder_seed(seed: str) -> bool:
     cleaned = (seed or "").strip()
     return cleaned in _PLACEHOLDER_SEEDS or cleaned.startswith("replace-with-")
+
+
+def public_profile() -> dict[str, str]:
+    """Name, @handle, description and README published when the mailbox connects."""
+    name = os.getenv("AGENT_NAME", "").strip() or DEFAULT_AGENT_NAME
+    if len(name) > 32:
+        raise ValueError("AGENT_NAME puede tener hasta 32 caracteres.")
+    raw_handle = os.getenv("NEXT_PUBLIC_FETCH_HANDLE", "").strip().lstrip("@").lower()
+    handle = DEFAULT_AGENT_HANDLE if raw_handle in _PLACEHOLDER_HANDLES else raw_handle
+    if _HANDLE_RE.fullmatch(handle) is None:
+        raise ValueError(
+            "El @handle tiene que ser minúsculas, números y guiones, hasta 40 caracteres."
+        )
+    if len(AGENT_DESCRIPTION) > 300:
+        raise ValueError("La descripción del perfil supera los 300 caracteres.")
+    readme = _README_PATH.read_text(encoding="utf-8")
+    if not readme.strip():
+        raise ValueError("El README del perfil está vacío.")
+    if len(readme) > 80_000:
+        raise ValueError("El README del perfil supera los 80.000 caracteres.")
+    return {
+        "name": name,
+        "handle": handle,
+        "description": AGENT_DESCRIPTION,
+        "readme_path": str(_README_PATH),
+        "readme": readme,
+    }
+
+
+def mailbox_enabled() -> bool:
+    return os.getenv("AGENT_MAILBOX", "true").lower() == "true"
 
 
 def reset_state() -> None:
@@ -235,11 +281,16 @@ def create_uagent():
             'Generate one with: python3 -c "import secrets; print(secrets.token_hex(24))"'
         )
 
+    profile = public_profile()
     agent = Agent(
-        name=os.getenv("AGENT_NAME", "shipmas-specialist"),
+        name=profile["name"],
         seed=seed or "shipmas-dev-seed-change-me",
         port=_int_env("AGENT_PORT", 8001),
-        mailbox=os.getenv("AGENT_MAILBOX", "true").lower() == "true",
+        mailbox=mailbox_enabled(),
+        publish_agent_details=True,
+        description=profile["description"],
+        readme_path=profile["readme_path"],
+        handle=profile["handle"],
     )
 
     chat_proto = Protocol(spec=chat_protocol_spec)
@@ -320,9 +371,15 @@ def main() -> None:
         return
 
     agent = create_uagent()
+    profile = public_profile()
     print(f"Starting Fetch.ai agent: {agent.name}")
     print(f"Agentverse address: {agent.address}")
+    print(f"Agentverse handle:  @{profile['handle']}")
     print(f"Agentverse profile: https://agentverse.ai/agents/details/{agent.address}/profile")
+    if mailbox_enabled():
+        print("Mailbox:            on. Connect it in the inspector to publish the description and README.")
+    else:
+        print("Mailbox:            off. Set AGENT_MAILBOX=true before connecting the Agentverse profile.")
     agent.run()
 
 

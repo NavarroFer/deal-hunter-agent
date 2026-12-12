@@ -330,5 +330,66 @@ class AgentTests(_Base):
         self.assertIn("Deal Hunter Agent", output.getvalue())
 
 
+class AgentverseProfileTests(unittest.TestCase):
+    def _env(self, **overrides: str) -> dict[str, str]:
+        base = {
+            "AGENT_NAME": "",
+            "NEXT_PUBLIC_FETCH_HANDLE": "",
+            "AGENT_MAILBOX": "true",
+            "AGENT_SEED": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        }
+        base.update(overrides)
+        return base
+
+    def test_default_profile_is_deal_hunter(self) -> None:
+        with patch.dict(os.environ, self._env(), clear=False):
+            profile = agent.public_profile()
+        self.assertEqual(profile["name"], "Deal Hunter")
+        self.assertEqual(profile["handle"], "deal-hunter")
+        self.assertLessEqual(len(profile["description"]), 300)
+        self.assertIn("presupuestos", profile["description"])
+        self.assertIn("orden de compra", profile["description"])
+        readme = profile["readme"]
+        self.assertIn("confirmo", readme)
+        self.assertIn("cancelar", readme)
+        self.assertIn("supplier quotes", readme)
+        self.assertIn("precio 50", readme)
+        self.assertTrue(profile["readme_path"].endswith("agentverse_readme.md"))
+        self.assertTrue(Path(profile["readme_path"]).is_absolute())
+
+    def test_env_overrides_name_and_handle(self) -> None:
+        with patch.dict(os.environ, self._env(AGENT_NAME="Compras Sur", NEXT_PUBLIC_FETCH_HANDLE="@Compras-Sur")):
+            profile = agent.public_profile()
+        self.assertEqual((profile["name"], profile["handle"]), ("Compras Sur", "compras-sur"))
+
+    def test_placeholder_handle_falls_back(self) -> None:
+        with patch.dict(os.environ, self._env(NEXT_PUBLIC_FETCH_HANDLE="your-agent-handle")):
+            self.assertEqual(agent.public_profile()["handle"], "deal-hunter")
+
+    def test_rejects_a_name_or_handle_agentverse_would_drop(self) -> None:
+        with patch.dict(os.environ, self._env(AGENT_NAME="x" * 33)):
+            with self.assertRaises(ValueError):
+                agent.public_profile()
+        with patch.dict(os.environ, self._env(NEXT_PUBLIC_FETCH_HANDLE="deal hunter")):
+            with self.assertRaises(ValueError):
+                agent.public_profile()
+
+    def test_create_uagent_publishes_the_profile(self) -> None:
+        fake = unittest.mock.MagicMock()
+        with patch.dict(os.environ, self._env(), clear=False), \
+                patch("uagents.Agent", return_value=fake) as ctor:
+            created = agent.create_uagent()
+        self.assertIs(created, fake)
+        kwargs = ctor.call_args.kwargs
+        self.assertEqual(kwargs["name"], "Deal Hunter")
+        self.assertEqual(kwargs["handle"], "deal-hunter")
+        self.assertTrue(kwargs["mailbox"])
+        self.assertTrue(kwargs["publish_agent_details"])
+        self.assertIn("orden de compra", kwargs["description"])
+        self.assertTrue(kwargs["readme_path"].endswith("agentverse_readme.md"))
+        fake.include.assert_called_once()
+        self.assertTrue(fake.include.call_args.kwargs["publish_manifest"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

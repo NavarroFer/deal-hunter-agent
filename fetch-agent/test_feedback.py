@@ -219,7 +219,7 @@ class AgentIntegrationTests(unittest.TestCase):
         return asyncio.run(agent.handle_user_query(text, track_usage=False, sla_seconds=5))
 
     def test_feedback_command_returns_the_fix_list(self) -> None:
-        reply = self.ask(f"@shipmas-specialist Feedback:\n{SAMPLE}")
+        reply = self.ask("@deal-hunter Feedback:\n" + SAMPLE)
         self.assertIn("Prioritized fix list (SIMULATED)", reply)
         self.assertIn("Crashes and errors", reply)
 

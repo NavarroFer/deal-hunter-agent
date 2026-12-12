@@ -75,9 +75,10 @@ python3 agent.py
 
 ## Registration checklist
 
-- [ ] `python3 register_stub.py` prints your agent address and profile URL.
-- [ ] `python3 agent.py`, open the Agent Inspector URL, **Connect -> Mailbox**.
-- [ ] Add an Agentverse profile description so ASI:One indexes the agent.
+The public listing is `Deal Hunter`, `@deal-hunter`, unless `AGENT_NAME` or `NEXT_PUBLIC_FETCH_HANDLE` say otherwise. Connecting the mailbox publishes the description and the user README in [`agentverse_readme.md`](./agentverse_readme.md). That file is what a buyer reads on Agentverse. This README is for whoever runs the agent.
+
+- [ ] `python3 register_stub.py` prints your agent address, @handle and profile URL.
+- [ ] `python3 agent.py`, open the Agent Inspector URL, **Connect -> Mailbox**. That click writes the name, handle, description and README. Connect again after changing them.
 - [ ] Test the one-line prompt in ASI:One.
 - [ ] Paste the profile URL at `app.merryshipmas.com/ms/build`.
 
