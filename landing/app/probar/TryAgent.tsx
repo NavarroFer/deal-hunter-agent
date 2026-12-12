@@ -111,7 +111,14 @@ export function TryAgent() {
     setBusy("answer");
     setError("");
     try {
-      setAnswer(await ask(word));
+      const next = await ask(word);
+      setAnswer(next);
+      if (next.status === "delivered" && next.pdf && next.pdf_name) {
+        const link = document.createElement("a");
+        link.href = `data:application/pdf;base64,${next.pdf}`;
+        link.download = next.pdf_name;
+        link.click();
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
