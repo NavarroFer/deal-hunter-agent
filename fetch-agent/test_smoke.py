@@ -34,6 +34,7 @@ _BLANK = (
     "NEBIUS_API_KEY", "NEBIUS_MODEL_ID", "NEBIUS_MODEL", "OPENAI_API_KEY", "OPENAI_MODEL",
     "RESEND_API_KEY", "PO_TEST_RECIPIENT", "PO_ALLOWED_RECIPIENTS", "PO_FROM_EMAIL",
     "PO_BUYER_NAME", "MS_PROJECT_ID", "MS_INGEST_KEY", "AGENT_SLA_SECONDS", "LLM_TIMEOUT_SECONDS",
+    "AGENT_NAME", "NEXT_PUBLIC_FETCH_HANDLE",
 )
 
 
@@ -114,7 +115,7 @@ class _Base(unittest.TestCase):
 class CompareTests(_Base):
     def test_ranks_three_quotes_and_asks_for_confirmation(self) -> None:
         reply = self.ask(REQUEST)
-        self.assertIn("Deal Hunter Agent", reply)
+        self.assertIn("### deal-hunter", reply)
         self.assertIn("**Ganador: OfiMax** (91.1/100)", reply)
         # 1.089.000 (Papelera Sur with 21% IVA added) - 1.040.000
         self.assertIn("**Ahorro frente al más caro:** ARS 49.000,00", reply)
@@ -164,7 +165,7 @@ class CompareTests(_Base):
     def test_one_quote_or_small_talk_gets_help(self) -> None:
         for text in ("hola", QUOTES[0]):
             reply = self.ask(text)
-            self.assertIn("Deal Hunter Agent", reply)
+            self.assertIn("### deal-hunter", reply)
             self.assertIn("2 a 5 presupuestos", reply)
 
     def test_free_text_uses_the_model_and_rejects_invented_email(self) -> None:
@@ -211,7 +212,7 @@ class SendTests(_Base):
         self.allow_sending()
         self.ask(REQUEST)
         reply = self.ask("sí, confirmo")
-        self.assertIn("Deal Hunter Agent", reply)
+        self.assertIn("### deal-hunter", reply)
         self.assertIn("ID de envío de Resend: `email_123`", reply)
         (call,) = self.mock.paths("/emails")
         self.assertEqual(call["headers"]["Authorization"], "Bearer re_test_key")
@@ -365,7 +366,7 @@ class AgentTests(_Base):
         started = time.perf_counter()
         reply = self.ask("Slow request", sla_seconds=0.15, worker=slow_worker)
         self.assertLess(time.perf_counter() - started, 0.8)
-        self.assertIn("Deal Hunter Agent", reply)
+        self.assertIn("### deal-hunter", reply)
         self.assertIn("status: fallback_timeout", reply)
 
     def test_timeout_and_unexpected_errors_log_only_the_type(self) -> None:
@@ -403,7 +404,7 @@ class AgentTests(_Base):
         with patch("sys.argv", ["agent.py", "--local-test", deal_hunter.EXAMPLE]), \
                 redirect_stdout(output):
             agent.main()
-        self.assertIn("Deal Hunter Agent", output.getvalue())
+        self.assertIn("### deal-hunter", output.getvalue())
 
 
 class AgentverseProfileTests(unittest.TestCase):
@@ -436,6 +437,20 @@ class AgentverseProfileTests(unittest.TestCase):
     def test_starter_name_falls_back(self) -> None:
         with patch.dict(os.environ, self._env(AGENT_NAME="shipmas-specialist")):
             self.assertEqual(agent.public_profile()["name"], "deal-hunter")
+
+    def test_previous_listing_name_falls_back_and_heads_the_chat(self) -> None:
+        with patch.dict(os.environ, self._env(AGENT_NAME="Deal Hunter")):
+            self.assertEqual(agent.public_profile()["name"], "deal-hunter")
+            reply = agent.present_chat_reply("### Deal Hunter Agent\n\nListo.")
+        self.assertTrue(reply.startswith("### deal-hunter\n"))
+        self.assertIn("Listo.", reply)
+        self.assertNotIn("Deal Hunter Agent", reply)
+
+    def test_chat_heading_follows_an_explicit_name(self) -> None:
+        with patch.dict(os.environ, self._env(AGENT_NAME="Compras Sur")):
+            reply = agent.present_chat_reply("### Deal Hunter Agent\n\nListo.")
+        self.assertTrue(reply.startswith("### Compras Sur\n"))
+        self.assertNotIn("Deal Hunter Agent", reply)
 
     def test_env_overrides_name_and_handle(self) -> None:
         with patch.dict(os.environ, self._env(AGENT_NAME="Compras Sur", NEXT_PUBLIC_FETCH_HANDLE="@Compras-Sur")):

@@ -210,7 +210,13 @@ class DemoServerTests(unittest.TestCase):
 class AgentIntegrationTests(unittest.TestCase):
     def setUp(self) -> None:
         agent.reset_state()
-        blank = {"NEBIUS_API_KEY": "", "NEBIUS_MODEL_ID": "", "OPENAI_API_KEY": ""}
+        blank = {
+            "NEBIUS_API_KEY": "",
+            "NEBIUS_MODEL_ID": "",
+            "OPENAI_API_KEY": "",
+            "AGENT_NAME": "",
+            "NEXT_PUBLIC_FETCH_HANDLE": "",
+        }
         patcher = patch.dict(os.environ, blank)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -228,7 +234,7 @@ class AgentIntegrationTests(unittest.TestCase):
 
     def test_other_messages_go_to_deal_hunter(self) -> None:
         reply = self.ask("Give me feedback on my plan")
-        self.assertIn("Deal Hunter Agent", reply)
+        self.assertIn("### deal-hunter", reply)
         self.assertNotIn("Prioritized fix list", reply)
 
 
