@@ -172,8 +172,6 @@ footer :focus-visible { outline-color: #fff; }
 .icon-btn { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; background: none; color: var(--muted); border: 1px solid transparent; border-radius: 10px; cursor: pointer; }
 .icon-btn:hover { color: var(--bad); border-color: var(--bad); }
 .icon-btn svg { width: 1.1rem; height: 1.1rem; }
-.example { margin-top: 1rem; max-width: none; font-size: .95rem; color: var(--muted); }
-.example button { font: 700 .95rem var(--f-manrope), system-ui, sans-serif; color: var(--accent); background: none; border: 0; padding: .4rem 0; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
 .panel label.need { margin-top: 1.5rem; max-width: 28rem; }
 .paste { margin-top: 1.25rem; }
 .paste summary { cursor: pointer; font-weight: 700; font-size: .95rem; padding: .4rem 0; }

@@ -22,7 +22,7 @@ Actualizá este archivo cuando cambie algo de acá.
 Ya está en `main`; falta probarla en la versión publicada.
 
 - `/probar` conecta el ranking de ejemplo y el análisis en vivo al agente mediante el proxy de Next.js.
-- **Llamar a la API** usa las claves del backend para convertir los PDF con LlamaParse y extraer sus cotizaciones con OpenAI. La vista muestra precios unitarios por artículo.
+- **Comparar presupuestos** usa las claves del backend para convertir los PDF con LlamaParse y extraer sus cotizaciones con OpenAI. La vista muestra precios unitarios por artículo.
 
 ## Qué no funciona todavía
 

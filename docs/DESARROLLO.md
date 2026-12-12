@@ -51,7 +51,7 @@ En desarrollo usa el agente local. Si levantaste `web.py` en un puerto distinto 
 AGENT_API_URL=http://127.0.0.1:8791 npm run dev
 ```
 
-Luego abrí `/probar`. **Ver demo con 5 presupuestos** trae el resultado precargado. Para probar el flujo real con las cotizaciones de `docs/`, configurá las claves en `fetch-agent/.env`, adjuntá los archivos y tocá **Llamar a la API**.
+Luego abrí `/probar`. **Ver demo con 5 presupuestos** trae el resultado precargado. Para probar el flujo real con las cotizaciones de `docs/`, configurá las claves en `fetch-agent/.env`, adjuntá los archivos y tocá **Comparar presupuestos**.
 
 Para abrir la landing desde la red local, indicá el hostname o la IP, sin puerto, en `NEXT_ALLOWED_DEV_ORIGIN` dentro de `landing/.env.local` y reiniciá Next.js. Esto habilita HMR y los demás recursos de desarrollo para ese host.
 
@@ -85,7 +85,7 @@ Los valores van en `.env` (ignorado por git). Las del agente se leen en `fetch-a
 | `PO_BUYER_NAME` | Comprador que figura en la orden |
 | `NEBIUS_API_KEY`, `NEBIUS_MODEL_ID` | Modelo para leer texto libre |
 | `NEBIUS_BASE_URL`, `NEBIUS_MODEL` | Otra URL; `NEBIUS_MODEL` es un alias viejo |
-| `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | Alternativa a Nebius en el flujo habitual. **Llamar a la API** usa OpenAI directamente |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | Alternativa a Nebius en el flujo habitual. **Comparar presupuestos** en `/probar` usa OpenAI directamente |
 | `LLAMA_CLOUD_API_KEY` | Conversión de PDF a Markdown en el análisis en vivo |
 | `LLM_TIMEOUT_SECONDS` | Tope de la llamada al modelo (12) |
 | `MS_PROJECT_ID`, `MS_INGEST_KEY` | Telemetría de Merry Shipmas |

@@ -18,9 +18,9 @@ npm run dev
 
 ## Qué le manda el front al agente
 
-- **Comparar presupuestos** reenvía a `POST /message`, el flujo habitual del agente.
-- **Llamar a la API** reenvía a `POST /api-comparison`. OpenAI extrae los datos y, para los PDF, LlamaParse genera el Markdown antes de la extracción. El resultado incluye la matriz de precios por artículo.
+- **Comparar presupuestos** reenvía a `POST /api-comparison`. OpenAI extrae los datos y, para los PDF, LlamaParse genera el Markdown antes de la extracción. El resultado incluye la matriz de precios por artículo.
 - **Ver demo con 5 presupuestos** lee `GET /demo-comparison` y muestra el resultado precargado.
+- La confirmación y la cancelación se reenvían a `POST /message`.
 
 Las dos operaciones POST reciben este formato:
 
@@ -33,7 +33,7 @@ Las dos operaciones POST reciben este formato:
 
 - Hasta 5 archivos y unos 2,8 MB en total.
 - El PDF y el CSV van tal cual. El Excel (`.xlsx`) se convierte a texto en el navegador y va como `text/plain` (ver `app/probar/files.ts`).
-- `text` puede venir vacío: el campo «Qué necesitás comprar» es opcional.
+- El campo «Qué necesitás comprar» es opcional. Si lo completás, va en `text` junto a las cotizaciones que pegues y permite evaluar si las ofertas cubren la cantidad pedida.
 - El proxy espera hasta 55 segundos en producción. El modo en vivo en desarrollo espera hasta 5 minutos.
 
 ## Estado de la versión publicada en main
