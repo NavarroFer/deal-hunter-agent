@@ -30,7 +30,7 @@ export function Upload({
         />
         <FileUp aria-hidden="true" />
         <p><strong>Arrastrá acá lo que te mandaron los proveedores</strong></p>
-        <p className="hint">PDF o Excel, hasta {MAX_FILES} archivos. También CSV, Markdown y texto.</p>
+        <p className="hint">Subí de 2 a {MAX_FILES} archivos: PDF, Excel, CSV, Markdown o texto.</p>
         <label htmlFor="files" className="btn secondary small">Elegir archivos</label>
       </div>
 

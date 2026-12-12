@@ -53,7 +53,6 @@ async function ask(text: string, files: Attachment[] = [], mode: Mode = "standar
 export function TryAgent() {
   const [files, setFiles] = useState<File[]>([]);
   const [need, setNeed] = useState("");
-  const [text, setText] = useState("");
   const [rejected, setRejected] = useState("");
   const [over, setOver] = useState(false);
   const [reply, setReply] = useState<Reply | null>(null);
@@ -79,9 +78,9 @@ export function TryAgent() {
   async function compare(mode: "live" | "demo") {
     setReply(null);
     setAnswer(null);
-    const empty = mode !== "demo" && !files.length && !text.trim();
-    setError(empty ? "Subí o pegá los presupuestos para compararlos." : "");
-    if (empty) return showResult();
+    const missingFiles = mode === "live" && files.length < 2;
+    setError(missingFiles ? "Subí al menos dos presupuestos para compararlos." : "");
+    if (missingFiles) return showResult();
     setBusy("compare");
     showResult();
     try {
@@ -94,7 +93,7 @@ export function TryAgent() {
         throw new Error("Los archivos pesan demasiado juntos (máximo 2,8 MB). Sacá alguno o comprimí el PDF.");
       }
       const wanted = need.trim().replace(/^necesito\s+/i, "");
-      setReply(await ask([wanted && `Necesito ${wanted}, comparame`, text.trim()].filter(Boolean).join("\n\n"), attached, mode));
+      setReply(await ask(wanted ? `Necesito ${wanted}, comparame` : "", attached, mode));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -110,7 +109,6 @@ export function TryAgent() {
   function clear() {
     setFiles([]);
     setNeed("");
-    setText("");
     setRejected("");
     setError("");
   }
@@ -161,12 +159,6 @@ export function TryAgent() {
           <input value={need} maxLength={120} placeholder="200 resmas A4" onChange={(e) => setNeed(e.target.value)} />
           <span className="hint">Si indicás una cantidad, el agente la tiene en cuenta al comparar.</span>
         </label>
-
-        <details className="paste">
-          <summary>Prefiero pegar el texto</summary>
-          <label htmlFor="quotes">De 2 a 5 presupuestos</label>
-          <textarea id="quotes" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
-        </details>
 
         <div className="actions">
           <button className="btn primary" type="submit" disabled={busy !== ""}>
