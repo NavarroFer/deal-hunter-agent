@@ -1,0 +1,12 @@
+# Upload only what the web app needs. Everything else, .env included, stays local.
+/*
+!/api
+!/vercel.json
+!/web.py
+!/web.html
+!/deal_hunter.py
+!/purchase_order.py
+!/quote_sources.py
+!/quotes.py
+!/llm_client.py
+api/__pycache__
