@@ -11,6 +11,12 @@ Actualizá este archivo cuando cambie algo de acá.
 - Presupuestos en texto libre y PDF en la versión publicada, leídos con OpenAI (`gpt-4o-mini`). Probado con texto y con dos PDF inventados.
 - Deploy automático a Luxor al mergear a `main` (primera corrida en verde; falta verificar la respuesta del chat desde ASI:One).
 
+## En la rama de integración
+
+- `/probar` conecta el ranking de ejemplo y el análisis en vivo al agente mediante el proxy de Next.js.
+- **Llamar a la API** usa las claves del backend para convertir los PDF con LlamaParse y extraer sus cotizaciones con OpenAI. La vista muestra precios unitarios por artículo.
+- Para probar esta rama, usá el agente local con `AGENT_API_URL`. La sección siguiente describe la versión publicada de `main`.
+
 ## Qué no funciona todavía
 
 - **Aviso de totales:** en una prueba con dos PDF, ambos salieron con «el total no coincide con la suma de los ítems», aunque al menos uno sumaba bien.

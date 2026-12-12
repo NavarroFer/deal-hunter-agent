@@ -262,7 +262,8 @@ def quotes_from_model(content: str, source_text: str) -> list[Quote]:
         items = [
             {"description": text(i.get("description"))[:120],
              "quantity": parse_amount(i.get("quantity")),
-             "unit_price": parse_amount(i.get("unit_price"))}
+             "unit_price": parse_amount(i.get("unit_price")),
+             **({"comparison_label": label} if (label := text(i.get("comparison_label"))[:120]) else {})}
             for i in (row.get("items") if isinstance(row.get("items"), list) else [])
             if isinstance(i, dict)
         ]
@@ -300,14 +301,18 @@ def fill_totals(quote: Quote, wanted: float | None) -> None:
         quote.warnings.append("el total no coincide con la suma de los ítems")
 
 
+def comparable_amount(quote: Quote, amount: float, base: str, rates: dict[str, float]) -> float:
+    rate = quote.iva_rate if quote.iva_rate is not None else DEFAULT_IVA
+    factor = 1.0 if quote.iva_included else 1 + rate
+    return amount * rates.get(quote.currency or base, 1.0) * factor
+
+
 def evaluate(quotes: list[Quote], base: str, rates: dict[str, float],
              wanted: float | None, today: date) -> list[Quote]:
     """Score quotes that have a total. Returns them ranked, eligible ones first."""
     for q in quotes:
         rate = q.iva_rate if q.iva_rate is not None else DEFAULT_IVA
-        currency = q.currency or base
-        factor = 1.0 if q.iva_included else 1 + rate
-        q.comparable = q.total * rates.get(currency, 1.0) * factor
+        q.comparable = comparable_amount(q, q.total, base, rates)
         if q.iva_included is None:
             q.warnings.append(f"no aclara IVA; comparé como si faltara sumar {rate:.0%}")
         if q.currency is None:

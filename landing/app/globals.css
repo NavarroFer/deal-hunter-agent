@@ -272,3 +272,7 @@ footer :focus-visible { outline-color: #fff; }
 @keyframes thud { 40% { transform: translateY(5px); } }
 @keyframes scan { to { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+.unit-prices .rank { min-width: 45rem; }
+.unit-prices .rank small { display: block; white-space: nowrap; }
+.unit-prices .lowest { background: var(--win); }

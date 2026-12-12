@@ -5,7 +5,9 @@ export type Attachment = { name: string; mime: string; data: string };
 
 export const MAX_FILES = 5;
 export const MAX_DATA = 3_800_000; // base64 characters; the proxy takes 4 MB
-export const accept = ".pdf,.xlsx,.csv,.txt";
+export const accept = ".pdf,.xlsx,.csv,.txt,.md";
+
+const MIME_TYPES: Record<string, string> = { pdf: "application/pdf", csv: "text/csv", md: "text/markdown" };
 
 export const extension = (name: string) => name.split(".").pop()!.toLowerCase();
 
@@ -14,7 +16,7 @@ export function rejection(file: File): string {
   const ext = extension(file.name);
   if (accept.split(",").includes(`.${ext}`)) return "";
   if (ext === "xls") return `${file.name} es un Excel viejo. Guardalo como .xlsx y volvé a subirlo.`;
-  return `${file.name}: por ahora leo PDF, Excel (.xlsx), CSV o texto.`;
+  return `${file.name}: por ahora leo PDF, Excel (.xlsx), CSV, Markdown o texto.`;
 }
 
 const LABEL = /:$|^(proveedor|[ií]tem|producto|cantidad|precio unitario|precio|total|moneda|iva|entrega|plazo|pago|forma de pago|condiciones de pago|validez|v[aá]lido hasta|e?-?mail)$/i;
@@ -58,7 +60,7 @@ function base64(blob: Blob, name: string): Promise<string> {
 export async function attach(file: File): Promise<Attachment> {
   const ext = extension(file.name);
   const blob = ext === "xlsx" ? new Blob([await excelText(file)]) : file;
-  const mime = ext === "pdf" ? "application/pdf" : ext === "csv" ? "text/csv" : "text/plain";
+  const mime = MIME_TYPES[ext] || "text/plain";
   return { name: file.name, mime, data: await base64(blob, file.name) };
 }
 

@@ -17,7 +17,7 @@ fetch-agent/web.py (solo local) ────────────────
                                                                   └─ purchase_order.py (orden y Resend)
 ```
 
-Hay **tres puertas de entrada** y **una sola lógica**: `deal_hunter.run()`. Lo que se cambie ahí afecta a las tres.
+Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` maneja el flujo habitual y la confirmación. `run_live()` procesa los adjuntos para OpenAI y usa el mismo ranking.
 
 ## Carpetas
 
@@ -73,7 +73,13 @@ Hay **tres puertas de entrada** y **una sola lógica**: `deal_hunter.run()`. Lo 
 
 ## API web
 
-`POST /message` con `Content-Type: application/json`:
+`POST /message` y `POST /api-comparison` aceptan `Content-Type: application/json`:
+
+- `/message` compara presupuestos en el flujo habitual y recibe `confirmo` o `cancelar`.
+- `/api-comparison` analiza con OpenAI y convierte los PDF con LlamaParse. Devuelve, además, la matriz de precios unitarios.
+- `GET /demo-comparison` entrega el ranking de muestra precargado.
+
+Cuerpo para las operaciones POST:
 
 ```json
 {
@@ -82,8 +88,8 @@ Hay **tres puertas de entrada** y **una sola lógica**: `deal_hunter.run()`. Lo 
 }
 ```
 
-- Hasta 5 archivos y 4 MB de cuerpo.
-- La landing llama a `POST /api/agent` (`landing/app/api/agent/route.ts`), que reenvía a `/message` y guarda la cookie `dh_session`. El agente usa esa cookie para saber qué orden pendiente es de quién.
+- Hasta cinco archivos. El proxy de la landing acepta hasta 4 MB de cuerpo.
+- La landing llama a `POST /api/agent` (`landing/app/api/agent/route.ts`), que elige la ruta del agente y guarda la cookie `dh_session`. El agente usa esa cookie para saber qué orden pendiente es de quién.
 - El Excel se convierte a texto en el navegador (`landing/app/probar/files.ts`). El agente no lee `.xlsx`.
 
 ## Frontend

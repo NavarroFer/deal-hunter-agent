@@ -9,15 +9,20 @@ npm run dev
 
 ## Probar el producto
 
-`/probar` recibe los presupuestos como archivos (PDF o Excel; también CSV, texto o texto pegado) y usa el agente publicado. El navegador habla con `/api/agent`, que reenvía al agente.
+`/probar` recibe PDF, Excel, CSV, Markdown y texto, o presupuestos pegados en el formulario. El navegador habla con `/api/agent`, que reenvía al agente.
 
-- Por defecto apunta a `https://deal-hunter-agent-api.vercel.app`.
-- Para usar uno local: corré `python3 web.py` en `fetch-agent/` y poné `AGENT_API_URL=http://127.0.0.1:8788`.
+- En desarrollo usa `http://127.0.0.1:8788`. Corré `python web.py` en `fetch-agent/`.
+- Si tu agente local corre en el puerto 8791, iniciá la landing con `AGENT_API_URL=http://127.0.0.1:8791`.
+- La configuración predeterminada de producción apunta a `https://deal-hunter-agent-api.vercel.app`.
 - El agente solo envía órdenes a direcciones autorizadas. Para mostrar un envío en una demo, definí `PO_TEST_RECIPIENT` en el proyecto del agente.
 
 ## Qué le manda el front al agente
 
-`POST /message`:
+- **Comparar presupuestos** reenvía a `POST /message`, el flujo habitual del agente.
+- **Llamar a la API** reenvía a `POST /api-comparison`. OpenAI extrae los datos y, para los PDF, LlamaParse genera el Markdown antes de la extracción. El resultado incluye la matriz de precios por artículo.
+- **Ver demo con 5 presupuestos** lee `GET /demo-comparison` y muestra el resultado precargado.
+
+Las dos operaciones POST reciben este formato:
 
 ```json
 {
@@ -29,9 +34,9 @@ npm run dev
 - Hasta 5 archivos y unos 2,8 MB en total.
 - El PDF y el CSV van tal cual. El Excel (`.xlsx`) se convierte a texto en el navegador y va como `text/plain` (ver `app/probar/files.ts`).
 - `text` puede venir vacío: el campo «Qué necesitás comprar» es opcional.
-- El front espera la respuesta hasta 55 segundos.
+- El proxy espera hasta 55 segundos en producción. El modo en vivo en desarrollo espera hasta 5 minutos.
 
-## Qué falta del lado del agente
+## Estado de la versión publicada en main
 
 - **Texto libre:** el agente publicado lo lee con OpenAI (`OPENAI_API_KEY`). Los de ejemplo (`public/ejemplos/`) usan líneas `Proveedor: …` y se leen sin el modelo.
 - **Límites que van a afectar a PDF largos:** cada archivo se corta en 6.000 caracteres (`quote_sources.py`) y al modelo llegan 12.000 en total (`deal_hunter.py`).

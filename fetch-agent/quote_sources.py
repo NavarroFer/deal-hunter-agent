@@ -25,7 +25,12 @@ class _PublicHTTPSConnection(http.client.HTTPSConnection):
             raise ValueError("el link apunta a una red privada")
 
 
-def to_text(data: bytes, mime_type: str) -> str:
+def is_pdf(name: str, mime_type: str, data: bytes) -> bool:
+    mime = (mime_type or "").partition(";")[0].strip().lower()
+    return name.lower().endswith(".pdf") or mime == "application/pdf" or b"%PDF-" in data[:1024]
+
+
+def to_text(data: bytes, mime_type: str, *, max_chars: int | None = MAX_CHARS) -> str:
     mime = (mime_type or "").split(";")[0].strip().lower()
     if mime == "application/pdf" or data.startswith(b"%PDF"):
         try:
@@ -37,7 +42,7 @@ def to_text(data: bytes, mime_type: str) -> str:
             text = "\n".join((page.extract_text() or "") for page in list(pages)[:10])
         except Exception as exc:
             raise ValueError("no pude leer el PDF") from exc
-    elif mime.startswith("text/") or mime in ("", "application/json", "application/csv"):
+    elif mime.startswith("text/") or mime in ("", "application/json", "application/csv", "application/markdown"):
         text = data.decode("utf-8", errors="replace")
         if mime == "text/html":
             text = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", text)
@@ -48,7 +53,7 @@ def to_text(data: bytes, mime_type: str) -> str:
         raise ValueError(f"formato no soportado ({mime}); usá texto, CSV o PDF")
     if not text.strip():
         raise ValueError("el archivo no tiene texto (¿es una imagen escaneada?)")
-    return text.strip()[:MAX_CHARS]
+    return text.strip()[:max_chars]
 
 
 def fetch_link(url: str, timeout: float = 3.0) -> str:

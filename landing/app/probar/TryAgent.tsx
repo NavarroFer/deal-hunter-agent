@@ -1,9 +1,10 @@
 "use client";
 
-import { type CSSProperties, type DragEvent, type FormEvent, useRef, useState } from "react";
+import { type CSSProperties, type DragEvent, useRef, useState } from "react";
 import { ars, weights } from "../../lib/data";
 import { attach, type Attachment, exampleFiles, MAX_DATA, MAX_FILES, rejection } from "./files";
 import { Upload } from "./Upload";
+import { UnitPrices, type UnitPriceMatrix } from "./UnitPrices";
 
 type Row = {
   supplier: string;
@@ -21,6 +22,8 @@ type Ranking = {
   winner: string;
   saving: number;
   rows: Row[];
+  method?: string;
+  unit_prices?: UnitPriceMatrix;
   delivery_note?: string;
   sendable?: boolean;
 };
@@ -31,12 +34,17 @@ const clean = (text: string) => text.replace(/^### .*\n+/, "").replace(/[`*_]{1,
 const money = (n: number, currency: string) =>
   currency === "ARS" ? ars(Math.round(n)) : `${currency} ${n.toLocaleString("es-AR")}`;
 
-async function ask(text: string, files: Attachment[] = []): Promise<Reply> {
-  const response = await fetch("/api/agent", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, files }),
-  });
+type Mode = "standard" | "live" | "demo";
+
+async function ask(text: string, files: Attachment[] = [], mode: Mode = "standard"): Promise<Reply> {
+  const response = await fetch(
+    mode === "live" ? "/api/agent?mode=live" : "/api/agent",
+    mode === "demo" ? undefined : {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, files }),
+    },
+  );
   const result = await response.json().catch(() => ({ error: "La respuesta llegó incompleta." }));
   if (!response.ok || result.error) throw new Error(result.error ?? "No pude completar el pedido.");
   return result;
@@ -79,23 +87,26 @@ export function TryAgent() {
     }
   }
 
-  async function compare(event: FormEvent) {
-    event.preventDefault();
+  async function compare(mode: Mode) {
     setReply(null);
     setAnswer(null);
     setSimulated(false);
-    const empty = !files.length && !text.trim();
+    const empty = mode !== "demo" && !files.length && !text.trim();
     setError(empty ? "Subí los presupuestos para compararlos." : "");
     if (empty) return showResult();
     setBusy("compare");
     showResult();
     try {
+      if (mode === "demo") {
+        setReply(await ask("", [], mode));
+        return;
+      }
       const attached = await Promise.all(files.map(attach));
       if (attached.reduce((total, file) => total + file.data.length, 0) > MAX_DATA) {
         throw new Error("Los archivos pesan demasiado juntos (máximo 2,8 MB). Sacá alguno o comprimí el PDF.");
       }
       const wanted = need.trim().replace(/^necesito\s+/i, "");
-      setReply(await ask([wanted && `Necesito ${wanted}, comparame`, text.trim()].filter(Boolean).join("\n\n"), attached));
+      setReply(await ask([wanted && `Necesito ${wanted}, comparame`, text.trim()].filter(Boolean).join("\n\n"), attached, mode));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -135,7 +146,10 @@ export function TryAgent() {
     <div className="try-grid">
       <form
         className={over ? "panel over" : "panel"}
-        onSubmit={compare}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void compare("standard");
+        }}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);
@@ -170,6 +184,12 @@ export function TryAgent() {
           <button className="btn primary" type="submit" disabled={busy !== ""}>
             {busy === "compare" ? "Comparando…" : "Comparar presupuestos"}
           </button>
+          <button className="btn secondary" type="button" disabled={busy !== ""} onClick={() => compare("live")}>
+            Llamar a la API
+          </button>
+          <button className="btn secondary" type="button" disabled={busy !== ""} onClick={() => compare("demo")}>
+            Ver demo con 5 presupuestos
+          </button>
           <button className="btn secondary" type="button" onClick={clear}>Vaciar</button>
           <p className="hint">Lo que subas se envía al agente para compararlo.</p>
         </div>
@@ -190,9 +210,11 @@ export function TryAgent() {
             </p>
           </>
         ) : !data ? (
-          <p className="note">{clean(reply.text)}</p>
+          <p className={reply.status === "api_error" ? "note bad" : "note"}>{clean(reply.text)}</p>
         ) : (
           <>
+            {reply.status === "demo" && <p className="note">Simulación con cinco presupuestos.</p>}
+            {data.method?.startsWith("OpenAI · ") && <p className="note">{data.method}</p>}
             <h2>
               {reply.status === "no_winner"
                 ? "Ningún presupuesto se puede elegir"
@@ -240,6 +262,8 @@ export function TryAgent() {
             <p className="hint">
               Puntaje sobre 100: {weights.map((w) => `${w.label.toLowerCase()} ${w.max}`).join(", ")}.
             </p>
+
+            {data.unit_prices && <UnitPrices matrix={data.unit_prices} currency={data.currency} />}
 
             {(data.rows.some((r) => r.problems.length) || data.notes.length > 0) && (
               <>
