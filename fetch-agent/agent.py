@@ -59,6 +59,8 @@ AGENT_DESCRIPTION = (
 _README_PATH = Path(__file__).with_name("agentverse_readme.md")
 _HANDLE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$")
 _PLACEHOLDER_HANDLES = {"", "your-agent-handle", "yourhandle"}
+# The starter's sample name. Deployments that still carry it get the product name.
+_PLACEHOLDER_NAMES = {"", "shipmas-specialist"}
 
 
 def _float_env(name: str, default: float) -> float:
@@ -90,7 +92,9 @@ def is_placeholder_seed(seed: str) -> bool:
 
 def public_profile() -> dict[str, str]:
     """Name, @handle, description and README published when the mailbox connects."""
-    name = os.getenv("AGENT_NAME", "").strip() or DEFAULT_AGENT_NAME
+    name = os.getenv("AGENT_NAME", "").strip()
+    if name in _PLACEHOLDER_NAMES:
+        name = DEFAULT_AGENT_NAME
     if len(name) > 32:
         raise ValueError("AGENT_NAME puede tener hasta 32 caracteres.")
     raw_handle = os.getenv("NEXT_PUBLIC_FETCH_HANDLE", "").strip().lstrip("@").lower()
