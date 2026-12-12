@@ -38,7 +38,7 @@ Las dos operaciones POST reciben este formato:
 
 ## Estado de la versión publicada en main
 
-- **Texto libre:** el agente publicado lo lee con OpenAI (`OPENAI_API_KEY`). Los de ejemplo (`public/ejemplos/`) usan líneas `Proveedor: …` y se leen sin el modelo.
+- **Texto libre:** el agente publicado lo lee con OpenAI (`OPENAI_API_KEY`). Los de ejemplo (`public/ejemplos/`) usan líneas `Proveedor: …` y se leen sin el modelo. El botón de `/probar` descarga `presupuestos-de-ejemplo.zip`, una copia de los cinco `docs/presupuesto-*` (CSV y PDF); compararlos sí usa el modelo.
 - **Límites que van a afectar a PDF largos:** cada archivo se corta en 6.000 caracteres (`quote_sources.py`) y al modelo llegan 12.000 en total (`deal_hunter.py`).
 - **Posible conteo doble (visto en el código, sin probar):** un archivo con un título tipo «Presupuesto N° 1» puede contarse como dos presupuestos (`split_message` en `quotes.py`).
 

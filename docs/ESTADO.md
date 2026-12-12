@@ -6,7 +6,7 @@ Actualizá este archivo cuando cambie algo de acá.
 
 - Comparación, puntaje, confirmación y envío por Resend, con tests.
 - Función de feedback (`feedback:` en el chat, o `demo.py`).
-- Web publicada con `/probar` para PDF, Excel, CSV y texto.
+- Web publicada con `/probar` para PDF, Excel, CSV y texto. Un botón descarga `presupuestos-de-ejemplo.zip` (3 CSV y 2 PDF de `docs/`) para probar la carga. El zip es una copia: si cambian esos archivos, hay que rearmarlo.
 - API del agente publicada en Vercel.
 - Presupuestos en texto libre y PDF en la versión publicada, leídos con OpenAI (`gpt-4o-mini`). Probado con texto y con dos PDF inventados.
 - Deploy automático a Luxor al mergear a `main`. La comparación llega al agente de chat. Un «confirmo» dirigido a ASI:One, y no al agente, no llega: ver límites.
