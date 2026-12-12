@@ -8,11 +8,12 @@ Actualizá este archivo cuando cambie algo de acá.
 - Función de feedback (`feedback:` en el chat, o `demo.py`).
 - Web publicada con `/probar` para PDF, Excel, CSV y texto.
 - API del agente publicada en Vercel.
+- Presupuestos en texto libre y PDF en la versión publicada, leídos con OpenAI (`gpt-4o-mini`). Probado con texto y con dos PDF inventados.
 - Deploy automático a Luxor al mergear a `main` (primera corrida en verde; falta verificar la respuesta del chat desde ASI:One).
 
 ## Qué no funciona todavía
 
-- **Presupuestos en texto libre en la versión publicada.** La API de Vercel no tiene modelo configurado (comprobado: responde «no hay modelo configurado»). Solo entiende campos como `Proveedor: …`, `Ítem: …`, `Entrega: …`. Un PDF real de un proveedor no se lee. Falta cargar `NEBIUS_API_KEY` y `NEBIUS_MODEL_ID` en el proyecto.
+- **Aviso de totales:** en una prueba con dos PDF, ambos salieron con «el total no coincide con la suma de los ítems», aunque al menos uno sumaba bien.
 - **Imágenes y PDF escaneados:** no hay OCR.
 - **Excel viejo (`.xls`):** no se acepta.
 
@@ -25,7 +26,6 @@ Actualizá este archivo cuando cambie algo de acá.
 
 ## Pendiente
 
-- [ ] Configurar el modelo en el agente publicado.
 - [ ] Conseguir la URL pública del agente en ASI:One y cargarla como `NEXT_PUBLIC_AGENT_URL`.
 - [ ] Documentar o automatizar el armado del sandbox de Luxor.
 - [ ] Escribir `DESIGN.md` y cerrar la revisión de diseño de la landing (`landing/.impeccable/surfaces/app-page-tsx.md`).
