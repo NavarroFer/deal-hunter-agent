@@ -332,9 +332,11 @@ def _attachment_loader(identity, items: list) -> Callable[[], list]:
     """Download chat attachments from Agentverse storage (never from a URL sent in the chat)."""
 
     def load() -> list:
+        from uagents_core.config import AgentverseConfig
         from uagents_core.storage import ExternalStorage
 
-        storage = ExternalStorage(identity=identity)
+        # uagents-core 0.4.12 looks for the removed storage_endpoint by default.
+        storage = ExternalStorage(identity=identity, storage_url=AgentverseConfig().storage_api)
         files = []
         for number, item in enumerate(items[:5], start=1):
             data = storage.download(str(item.resource_id))

@@ -15,7 +15,8 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from uuid import uuid4
 
 from pypdf import PdfReader
 
@@ -338,6 +339,34 @@ class SendTests(_Base):
 
 
 class AgentTests(_Base):
+    def test_downloads_chat_pdf_and_csv_through_agentverse_storage(self) -> None:
+        from uagents_core.contrib.protocols.chat import Resource, ResourceContent
+        from uagents_core.identity import Identity
+
+        docs = _HERE.parent / "docs"
+        files = [
+            ("application/pdf", (docs / "presupuesto-insumos-atlantico.pdf").read_bytes()),
+            ("text/csv", (docs / "presupuesto-distribuidora-norte.csv").read_bytes()),
+        ]
+        messages = [
+            ResourceContent(resource_id=uuid4(), resource=Resource(uri="agent-storage://fixture", metadata={}))
+            for _ in files
+        ]
+        responses = [
+            Mock(status_code=200, **{"json.return_value": {
+                "mime_type": mime, "contents": base64.b64encode(body).decode("ascii"),
+            }})
+            for mime, body in files
+        ]
+        with patch("uagents_core.storage.requests.get", side_effect=responses) as download:
+            loaded = agent._attachment_loader(Identity.generate(), messages)()
+
+        self.assertEqual([(mime, body) for _, mime, body in loaded], files)
+        self.assertEqual(download.call_count, 2)
+        for call, item in zip(download.call_args_list, messages):
+            self.assertEqual(call.kwargs["url"], f"https://agentverse.ai/v1/storage/assets/{item.resource_id}/contents/")
+            self.assertTrue(call.kwargs["headers"]["Authorization"].startswith("Agent attr:"))
+
     def test_telemetry_hashes_the_sender(self) -> None:
         os.environ["MS_USERS_ENDPOINT"] = f"{self.mock.url}/api/v1/public/users"
         os.environ["MS_PROJECT_ID"] = "proj_fetch_smoke"
