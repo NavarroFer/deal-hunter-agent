@@ -22,11 +22,17 @@ Same logic as the chat agent: paste or attach the quotes, see the ranking, then 
 
 Usá **Ver demo con 5 presupuestos** para consultar el resultado precargado. El ranking y la matriz de precios se leen de [comparacion-demo.json](../docs/comparacion-demo.json) y se muestran como simulación. La demo no necesita claves ni habilita el envío de una orden.
 
-Los [archivos de prueba](../docs) son tres CSV y dos PDF con los mismos diez artículos. También están las dos [copias Markdown](../docs/markdown), que se prepararon localmente a partir de los PDF. Para probar la lectura en vivo, adjuntá los tres CSV y las dos copias Markdown. Configurá el proveedor de IA con `OPENAI_API_KEY` o con `NEBIUS_API_KEY` y `NEBIUS_MODEL_ID` en `fetch-agent/.env`.
+Los [archivos de prueba](../docs) son tres CSV y dos PDF con los mismos diez artículos. También están las dos [copias Markdown](../docs/markdown), que se prepararon localmente a partir de los PDF. Para probar la lectura en vivo, adjuntá los tres CSV y los dos PDF. Si ya convertiste los PDF, podés adjuntar sus copias Markdown. Configurá el proveedor de IA con `OPENAI_API_KEY` o con `NEBIUS_API_KEY` y `NEBIUS_MODEL_ID` en `fetch-agent/.env`.
 
-### Convertir PDF a Markdown con LlamaParse
+### Análisis en vivo
 
-Agregá `LLAMA_CLOUD_API_KEY` a `fetch-agent/.env` e instalá las dependencias con `python -m pip install -r requirements.txt` desde `fetch-agent`. Convertí los PDF antes de adjuntar las cotizaciones.
+Adjuntá de dos a cinco cotizaciones y elegí **Llamar a la API**. El botón usa OpenAI para identificar proveedores, precios y artículos equivalentes. Los PDF adjuntos pasan primero por LlamaParse y OpenAI recibe su Markdown. Los CSV, Markdown y TXT se envían como texto. El servidor calcula el IVA y el ranking y muestra qué artículos o cantidades difieren. La orden requiere confirmación por separado.
+
+Configurá `OPENAI_API_KEY` y, para los PDF, `LLAMA_CLOUD_API_KEY` en `fetch-agent/.env`. Reiniciá `web.py` después de cambiar las claves o actualizar el código. La demo precargada sigue disponible para comparar sin credenciales.
+
+### Convertir PDF a Markdown desde la terminal
+
+Agregá `LLAMA_CLOUD_API_KEY` a `fetch-agent/.env` e instalá las dependencias con `python -m pip install -r requirements.txt` desde `fetch-agent`. También podés guardar la conversión como archivo para reutilizarla en otros análisis.
 
 ```sh
 python pdf_to_markdown.py ../docs/presupuesto-insumos-atlantico.pdf ../docs/presupuesto-oficina-del-puerto.pdf --output-dir ../docs/llamaparse

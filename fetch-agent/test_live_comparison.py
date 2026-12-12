@@ -1,0 +1,164 @@
+import base64
+from datetime import date
+import io
+import json
+import os
+from pathlib import Path
+import sys
+from threading import Thread
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+from http.client import HTTPConnection
+
+import deal_hunter
+import llm_client
+from pdf_to_markdown import parse_uploaded_pdf
+from web import make_server
+
+
+_DOCS = Path(__file__).resolve().parent.parent / "docs"
+_FILES = [
+    "presupuesto-papelera-sur.csv",
+    "presupuesto-ofimax.csv",
+    "presupuesto-distribuidora-norte.csv",
+    "presupuesto-insumos-atlantico.pdf",
+    "presupuesto-oficina-del-puerto.pdf",
+]
+
+
+class LiveComparisonTests(unittest.TestCase):
+    def test_http_flow_routes_only_pdf_to_llamaparse_and_compares_all_items(self):
+        demo = json.loads((_DOCS / "comparacion-demo.json").read_text(encoding="utf-8"))["data"]
+        matrix = demo["unit_prices"]
+        terms = {row["supplier"]: row for row in demo["rows"]}
+        model_quotes = [
+            {
+                "supplier": supplier["name"], "currency": "ARS", "total": None,
+                "iva_included": supplier["iva_included"], "iva_rate": 21,
+                "delivery_days": terms[supplier["name"]]["delivery_days"],
+                "payment_terms": terms[supplier["name"]]["payment"],
+                "valid_until": "2027-01-31",
+                "items": [
+                    {"description": item["description"], "comparison_label": item["description"],
+                     "quantity": item["quantity"], "unit_price": item["offers"][index]["quoted"]}
+                    for item in matrix["items"]
+                ],
+            }
+            for index, supplier in enumerate(matrix["suppliers"])
+        ]
+
+        def markdown(name, data):
+            self.assertTrue(data.startswith(b"%PDF"))
+            return (_DOCS / "markdown" / Path(name).with_suffix(".md")).read_text(encoding="utf-8")
+
+        files = [
+            {"name": name, "mime": "application/pdf" if name.endswith(".pdf") else "text/csv",
+             "data": base64.b64encode((_DOCS / name).read_bytes()).decode("ascii")}
+            for name in _FILES
+        ]
+        reply = {"text": json.dumps({"quotes": model_quotes}), "model": "modelo-de-prueba"}
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "test-openai-key"}, clear=True),
+            patch("deal_hunter.parse_uploaded_pdf", side_effect=markdown) as parse,
+            patch("deal_hunter.complete_sync", return_value=reply) as complete,
+            patch("deal_hunter.date") as clock,
+            patch("deal_hunter._confirm") as confirm,
+            make_server(0) as server,
+        ):
+            clock.today.return_value = date(2026, 12, 12)
+            worker = Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            try:
+                connection.request(
+                    "POST", "/api-comparison",
+                    body=json.dumps({"text": "Compará las cotizaciones.", "files": files}).encode(),
+                    headers={"Content-Type": "application/json"},
+                )
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                result = json.loads(response.read())
+            finally:
+                connection.close()
+                server.shutdown()
+                worker.join(timeout=3)
+
+        self.assertCountEqual([call.args[0] for call in parse.call_args_list], _FILES[-2:])
+        confirm.assert_not_called()
+        prompt = complete.call_args.args[0]
+        self.assertIn("Documento 1: presupuesto-papelera-sur.csv", prompt)
+        self.assertIn("Precio unitario sin IVA", prompt)
+        self.assertIn("| Artículo | Cant. | Unitario | Importe |", prompt)
+        self.assertNotIn("%PDF", prompt)
+        self.assertTrue(complete.call_args.kwargs["openai_only"])
+        self.assertTrue(complete.call_args.kwargs["json_output"])
+        self.assertEqual(result["status"], "awaiting_confirmation")
+        data = result["data"]
+        self.assertEqual(data["method"], "OpenAI · modelo-de-prueba")
+        self.assertEqual(data["winner"], "OfiMax")
+        self.assertEqual(len(data["rows"]), 5)
+        self.assertEqual(len(data["unit_prices"]["items"]), 10)
+        resma = data["unit_prices"]["items"][0]
+        offers = {supplier["name"]: offer
+                  for supplier, offer in zip(data["unit_prices"]["suppliers"], resma["offers"])}
+        self.assertEqual(offers["Papelera Sur"]["quoted"], 4500)
+        self.assertEqual(offers["Papelera Sur"]["with_iva"], 5445)
+        self.assertEqual(offers["OfiMax"]["with_iva"], 5200)
+
+    def test_llamaparse_failure_does_not_submit_an_incomplete_comparison(self):
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "test-openai-key"}, clear=True),
+            patch("deal_hunter.parse_uploaded_pdf", side_effect=ValueError("PDF ilegible.")),
+            patch("deal_hunter.complete_sync") as complete,
+        ):
+            result = deal_hunter.run_live(
+                "", sender="test-live-failure",
+                attachments=[("presupuesto.txt", "text/plain", b"%PDF-1.4"), ("otro.csv", "text/csv", b"otro")],
+            )
+        self.assertEqual(result["status"], "api_error")
+        self.assertIn("PDF ilegible", result["text"])
+        complete.assert_not_called()
+
+    def test_pdf_skill_uploads_the_attachment_as_a_pdf_and_returns_markdown(self):
+        client = Mock()
+        client.files.create.return_value.id = "uploaded"
+        client.parsing.parse.return_value.markdown.pages = [
+            SimpleNamespace(success=True, markdown="# Proveedor"),
+        ]
+        sdk = SimpleNamespace(LlamaCloud=Mock())
+        manager = sdk.LlamaCloud.return_value
+        manager.__enter__ = Mock(return_value=client)
+        manager.__exit__ = Mock(return_value=False)
+        with (
+            patch.dict(os.environ, {"LLAMA_CLOUD_API_KEY": "test-llama-key"}, clear=True),
+            patch.dict(sys.modules, {"llama_cloud": sdk}),
+        ):
+            self.assertEqual(parse_uploaded_pdf("cotizacion.txt", b"%PDF-"), "# Proveedor\n")
+        client.files.create.assert_called_once_with(
+            file=("cotizacion.txt.pdf", b"%PDF-", "application/pdf"), purpose="parse",
+        )
+
+    def test_openai_client_uses_json_mode_without_selecting_nebius(self):
+        response = {"model": "modelo-de-prueba", "choices": [{"message": {"content": '{"quotes":[]}'}}]}
+        with (
+            patch.dict(os.environ, {
+                "NEBIUS_API_KEY": "test-nebius-key",
+                "OPENAI_API_KEY": "test-openai-key",
+                "OPENAI_BASE_URL": "https://example.invalid/v1",
+            }, clear=True),
+            patch("llm_client.urllib.request.urlopen",
+                  return_value=io.BytesIO(json.dumps(response).encode())) as urlopen,
+        ):
+            result = llm_client.complete_sync("Cotizaciones", openai_only=True, json_output=True)
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.openai.com/v1/chat/completions")
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-openai-key")
+        body = json.loads(request.data)
+        self.assertEqual(body["response_format"], {"type": "json_object"})
+        self.assertIs(body["store"], False)
+        self.assertEqual(result["provider"], "openai")
+
+
+if __name__ == "__main__":
+    unittest.main()

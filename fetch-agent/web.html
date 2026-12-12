@@ -86,7 +86,8 @@ Email: ventas@norte.example</textarea>
     <label for="files" style="margin-top:1rem">Adjuntar presupuestos (TXT, CSV, Markdown o PDF)</label>
     <input id="files" type="file" multiple accept=".txt,.csv,.md,.pdf">
     <div class="actions">
-      <button id="compare" type="submit">Comparar presupuestos</button>
+      <button id="call-api" type="submit">Llamar a la API</button>
+      <button id="compare" type="submit" class="quiet">Comparar presupuestos</button>
       <button id="clear" type="button" class="quiet">Vaciar</button>
       <button id="demo" type="button" class="quiet">Ver demo con 5 presupuestos</button>
     </div>
@@ -112,8 +113,8 @@ const clean = (text) => text.replace(/^### .*\n+/, "").replace(/[`*]/g, "");
 
 const busy = (on) => document.querySelectorAll("button").forEach((b) => (b.disabled = on));
 
-async function ask(text, files = []) {
-  const response = await fetch("/message", {
+async function ask(text, files = [], endpoint = "/message") {
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, files }),
@@ -139,18 +140,30 @@ function showUnitPrices(out, unitPrices, currency) {
   head.append(el("th", "Ítem"), el("th", "Cantidad", "num"));
   unitPrices.suppliers.forEach((supplier) => {
     const cell = el("th", supplier.name, "num");
-    cell.append(el("small", supplier.iva_included ? "IVA incluido" : "Sin IVA"));
+    const taxLabel = supplier.iva_included === null
+      ? "IVA sin aclarar"
+      : supplier.iva_included ? "IVA incluido" : "Sin IVA";
+    cell.append(el("small", taxLabel));
     head.append(cell);
   });
   const body = table.createTBody();
   for (const item of unitPrices.items) {
     const tr = body.insertRow();
-    const lowest = Math.min(...item.offers.map((offer) => offer.with_iva));
-    tr.append(el("td", item.description), el("td", item.quantity, "num"));
+    const lowest = Math.min(...item.offers.filter(Boolean).map((offer) => offer.with_iva));
+    tr.append(el("td", item.description), el("td", item.quantity ?? "—", "num"));
     for (const offer of item.offers) {
-      const cell = el("td", money(offer.quoted, currency), "num");
-      if (offer.with_iva !== offer.quoted) {
+      if (!offer) {
+        tr.append(el("td", "—", "num muted"));
+        continue;
+      }
+      const offeredCurrency = offer.currency || currency;
+      const cell = el("td", money(offer.quoted, offeredCurrency), "num");
+      if (offer.description) cell.title = offer.description;
+      if (offer.with_iva !== offer.quoted || offeredCurrency !== currency) {
         cell.append(el("small", money(offer.with_iva, currency) + " con IVA"));
+      }
+      if (item.quantity === null && offer.quantity != null) {
+        cell.append(el("small", "Cant. " + offer.quantity));
       }
       if (offer.with_iva === lowest) cell.classList.add("lowest-price");
       tr.append(cell);
@@ -171,6 +184,8 @@ function showRanking(data, status) {
   out.replaceChildren(el("h2", verdict, "verdict"));
   if (status === "demo") {
     out.prepend(el("p", "Simulación con resultados precargados · sin conexión a IA", "note ok"));
+  } else if (data.method?.startsWith("OpenAI · ")) {
+    out.prepend(el("p", data.method, "note ok"));
   }
   if (status !== "no_winner") {
     out.append(el("p", `Ahorrás ${money(data.saving, data.currency)} frente al más caro. ` +
@@ -261,15 +276,24 @@ $("files").addEventListener("change", () => {
 
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const selected = [...$("files").files];
+  const hasPdf = selected.some((file) => file.type === "application/pdf" || /\.pdf$/i.test(file.name));
+  const useApi = event.submitter === $("call-api") || hasPdf;
+  if (selected.length > 5) {
+    $("result").replaceChildren(el("div", "Adjuntá hasta cinco archivos.", "note bad"));
+    return;
+  }
   busy(true);
-  $("result").replaceChildren(el("h2", "Comparando…"));
+  const progress = hasPdf ? "Convirtiendo PDF con LlamaParse y comparando con OpenAI."
+    : useApi ? "Comparando con OpenAI." : "Comparando.";
+  $("result").replaceChildren(el("h2", progress));
   try {
-    const files = await Promise.all([...$("files").files].slice(0, 5).map(readFile));
-    const result = await ask($("text").value, files);
+    const files = await Promise.all(selected.map(readFile));
+    const result = await ask($("text").value, files, useApi ? "/api-comparison" : "/message");
     if (result.data) showRanking(result.data, result.status);
-    else $("result").replaceChildren(el("div", clean(result.text), "message"));
+    else $("result").replaceChildren(el("div", clean(result.text), result.status === "api_error" ? "note bad" : "message"));
   } catch (error) {
-    $("result").replaceChildren(el("div", `${error.message} Revisá que el servidor siga abierto.`, "note bad"));
+    $("result").replaceChildren(el("div", error.message, "note bad"));
   } finally {
     document.querySelectorAll("#form button").forEach((b) => (b.disabled = false));
   }

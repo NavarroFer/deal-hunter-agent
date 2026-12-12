@@ -25,7 +25,12 @@ class _PublicHTTPSConnection(http.client.HTTPSConnection):
             raise ValueError("el link apunta a una red privada")
 
 
-def to_text(data: bytes, mime_type: str) -> str:
+def is_pdf(name: str, mime_type: str, data: bytes) -> bool:
+    mime = (mime_type or "").partition(";")[0].strip().lower()
+    return name.lower().endswith(".pdf") or mime == "application/pdf" or b"%PDF-" in data[:1024]
+
+
+def to_text(data: bytes, mime_type: str, *, max_chars: int | None = MAX_CHARS) -> str:
     mime = (mime_type or "").split(";")[0].strip().lower()
     if mime == "application/pdf" or data.startswith(b"%PDF"):
         try:
@@ -48,7 +53,7 @@ def to_text(data: bytes, mime_type: str) -> str:
         raise ValueError(f"formato no soportado ({mime}); usá texto, CSV o PDF")
     if not text.strip():
         raise ValueError("el archivo no tiene texto (¿es una imagen escaneada?)")
-    return text.strip()[:MAX_CHARS]
+    return text.strip()[:max_chars]
 
 
 def fetch_link(url: str, timeout: float = 3.0) -> str:

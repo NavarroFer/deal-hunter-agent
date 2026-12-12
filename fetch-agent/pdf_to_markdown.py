@@ -8,13 +8,16 @@ from pathlib import Path
 import sys
 
 
-def parse_pdf(client, pdf: Path) -> str:
-    uploaded = client.files.create(file=str(pdf), purpose="parse")
+def parse_pdf(
+    client, pdf: Path | tuple[str, bytes, str], *, poll_timeout: float = 300.0,
+) -> str:
+    uploaded = client.files.create(file=str(pdf) if isinstance(pdf, Path) else pdf, purpose="parse")
     result = client.parsing.parse(
         file_id=uploaded.id,
         tier="agentic",
         version="latest",
         expand=["markdown"],
+        timeout=poll_timeout,
         output_options={"markdown": {"tables": {"output_tables_as_markdown": True}}},
     )
     pages = result.markdown.pages if result.markdown else []
@@ -24,6 +27,30 @@ def parse_pdf(client, pdf: Path) -> str:
     if not markdown:
         raise ValueError("LlamaParse devolvió un documento vacío.")
     return markdown + "\n"
+
+
+def parse_uploaded_pdf(filename: str, data: bytes) -> str:
+    """Run the PDF-to-Markdown skill for an attachment without storing it on disk."""
+    api_key = os.getenv("LLAMA_CLOUD_API_KEY", "").strip()
+    if not api_key:
+        raise ValueError("Falta LLAMA_CLOUD_API_KEY en fetch-agent/.env.")
+    try:
+        from llama_cloud import LlamaCloud
+    except ImportError as exc:
+        raise ValueError("Instalá llama-cloud desde fetch-agent/requirements.txt.") from exc
+
+    name = Path(filename).name
+    if not name.lower().endswith(".pdf"):
+        name += ".pdf"
+    try:
+        with LlamaCloud(api_key=api_key, timeout=35.0, max_retries=0) as client:
+            return parse_pdf(client, (name, data, "application/pdf"), poll_timeout=180.0)
+    except ValueError:
+        raise
+    except Exception as exc:
+        status = getattr(exc, "status_code", None)
+        detail = f"HTTP {status}" if status is not None else type(exc).__name__
+        raise ValueError(f"No pude convertir el PDF con LlamaParse ({detail}).") from exc
 
 
 def main() -> int:
