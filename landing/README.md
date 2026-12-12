@@ -33,7 +33,7 @@ npm run dev
 
 ## Qué falta del lado del agente
 
-- **PDF y Excel de proveedores reales:** el agente publicado no tiene modelo configurado, así que solo entiende archivos con líneas como `Proveedor: …`, `Ítem: …`, `Entrega: …`. Los de ejemplo (`public/ejemplos/`) están escritos así.
+- **Texto libre:** el agente publicado lo lee con OpenAI (`OPENAI_API_KEY`). Los de ejemplo (`public/ejemplos/`) usan líneas `Proveedor: …` y se leen sin el modelo.
 - **Límites que van a afectar a PDF largos:** cada archivo se corta en 6.000 caracteres (`quote_sources.py`) y al modelo llegan 12.000 en total (`deal_hunter.py`).
 - **Posible conteo doble (visto en el código, sin probar):** un archivo con un título tipo «Presupuesto N° 1» puede contarse como dos presupuestos (`split_message` en `quotes.py`).
 
