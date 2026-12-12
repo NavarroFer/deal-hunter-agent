@@ -28,7 +28,7 @@ type Ranking = {
   sendable?: boolean;
 };
 
-type Reply = { text: string; status: string; data?: Ranking };
+type Reply = { text: string; status: string; data?: Ranking; pdf?: string; pdf_name?: string };
 
 const clean = (text: string) => text.replace(/^### .*\n+/, "").replace(/[`*_]{1,2}(?=\S)|(?<=\S)[`*_]{1,2}/g, "");
 const money = (n: number, currency: string) =>
@@ -60,7 +60,6 @@ export function TryAgent() {
   const [answer, setAnswer] = useState<Reply | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"" | "compare" | "answer">("");
-  const [simulated, setSimulated] = useState(false);
   const result = useRef<HTMLElement>(null);
 
   function add(added: File[]) {
@@ -90,7 +89,6 @@ export function TryAgent() {
   async function compare(mode: Mode) {
     setReply(null);
     setAnswer(null);
-    setSimulated(false);
     const empty = mode !== "demo" && !files.length && !text.trim();
     setError(empty ? "Subí los presupuestos para compararlos." : "");
     if (empty) return showResult();
@@ -279,28 +277,22 @@ export function TryAgent() {
 
             {reply.status === "awaiting_confirmation" && (
               <>
-                <h3>¿Envío la orden de compra a {data.winner}?</h3>
+                <h3>¿Armo la orden en PDF para {data.winner}?</h3>
                 <p>{data.delivery_note}</p>
                 {!data.sendable && (
                   <p className="hint">
-                    Por seguridad, esta versión pública solo envía a direcciones que autorizó quien administra el agente.
+                    El mail solo sale a direcciones autorizadas. El PDF te queda igual.
                   </p>
                 )}
                 <div className="actions">
-                  {data.sendable ? (
-                    <button
-                      className="btn primary"
-                      type="button"
-                      disabled={busy !== "" || settled}
-                      onClick={() => respond("confirmo")}
-                    >
-                      {busy === "answer" ? "Enviando…" : "Enviar la orden por mail"}
-                    </button>
-                  ) : (
-                    <button className="btn primary" type="button" disabled={simulated || settled} onClick={() => setSimulated(true)}>
-                      Simular el envío
-                    </button>
-                  )}
+                  <button
+                    className="btn primary"
+                    type="button"
+                    disabled={busy !== "" || settled}
+                    onClick={() => respond("confirmo")}
+                  >
+                    {busy === "answer" ? "Armando…" : "Quiero el PDF de la orden"}
+                  </button>
                   <button
                     className="btn secondary"
                     type="button"
@@ -312,12 +304,12 @@ export function TryAgent() {
                 </div>
               </>
             )}
-            {simulated && !settled && (
-              <p className="note sent">
-                Simulación: no se envió nada. Con un destinatario autorizado, acá sale el mail a {data.winner} y ves el ID de envío.
-              </p>
+            {answer && <p className={`note ${answer.status === "sent" || answer.status === "delivered" ? "sent" : ""}`}>{clean(answer.text)}</p>}
+            {answer?.pdf && answer.pdf_name && (
+              <a className="btn primary" download={answer.pdf_name} href={`data:application/pdf;base64,${answer.pdf}`}>
+                Descargar {answer.pdf_name}
+              </a>
             )}
-            {answer && <p className={`note ${answer.status === "sent" ? "sent" : ""}`}>{clean(answer.text)}</p>}
             {error && <p className="note bad">{error}</p>}
           </>
         )}

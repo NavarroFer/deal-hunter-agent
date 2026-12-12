@@ -39,7 +39,7 @@ Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` m
 | `quote_sources.py` | Convierte adjuntos y links `https` a texto |
 | `purchase_order.py` | Mail y PDF de la orden (misma estética que la landing), destinatarios permitidos, límites y envío por Resend |
 | `llm_client.py` | Cliente de Nebius Token Factory u OpenAI |
-| `agent.py` | Agente uAgents: chat de ASI:One, ACK, tope de 15 s. Cada respuesta abre con el nombre público. Al conectar el mailbox publica nombre, @handle, descripción y README. Al terminar cada pedido loguea `Request finished status=...` y, si el envío falla, `http=` o `error=` |
+| `agent.py` | Agente uAgents: chat de ASI:One, ACK, tope de 15 s. Cada respuesta abre con el nombre público. Al confirmar, adjunta el PDF de la orden. Al conectar el mailbox publica nombre, @handle, descripción y README. Al terminar cada pedido loguea `Request finished status=...` y, si el envío falla, `http=` o `error=` |
 | `agentverse_readme.md` | Texto del perfil en Agentverse, escrito para quien compara presupuestos |
 | `web.py` + `web.html` | Servidor HTTP local y su página |
 | `api/index.py` | Entrada de Vercel: reusa `web.py` y le da a cada navegador su propia sesión |
@@ -66,8 +66,9 @@ Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` m
 | `needs_input` | Faltan presupuestos, no se pudieron leer o falta una cotización de moneda |
 | `awaiting_confirmation` | Hay ganador y espera `confirmo` o `cancelar` |
 | `no_winner` | Ninguno es elegible |
-| `sent` | Orden enviada |
-| `already_sent` | Se confirmó de nuevo una orden ya enviada |
+| `sent` | Orden enviada por mail, con el PDF en la misma respuesta |
+| `delivered` | El mail no estaba autorizado; la respuesta trae el PDF y la orden queda cerrada |
+| `already_sent` | Se confirmó de nuevo una orden ya enviada o ya entregada |
 | `send_failed` | No se envió; queda pendiente para reintentar |
 | `nothing_pending` | No hay orden para confirmar o venció |
 | `cancelled` | Cancelada, o no había nada que cancelar |

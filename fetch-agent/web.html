@@ -223,12 +223,11 @@ function showRanking(data, status) {
   }
 
   if (status !== "awaiting_confirmation") return;
-  out.append(el("h3", `¿Confirmo y envío la orden de compra a ${data.winner}?`),
+  out.append(el("h3", `¿Armo la orden en PDF para ${data.winner}?`),
     el("div", data.delivery_note, data.sendable ? "note ok" : "note"));
   const actions = el("div", "", "actions");
-  const send = el("button", `Enviar orden a ${data.winner}`);
+  const send = el("button", "Quiero el PDF de la orden");
   send.type = "button";
-  send.disabled = !data.sendable;
   const cancel = el("button", "Cancelar", "quiet");
   cancel.type = "button";
   const answer = el("div");
@@ -239,8 +238,16 @@ function showRanking(data, status) {
     try {
       const result = await ask(word);
       done = result.status !== "send_failed";
-      const tone = result.status === "sent" ? "note ok message" : "note message";
-      answer.replaceChildren(el("div", clean(result.text), tone));
+      const tone = result.status === "sent" || result.status === "delivered" ? "note ok message" : "note message";
+      const note = el("div", clean(result.text), tone);
+      answer.replaceChildren(note);
+      if (result.pdf && result.pdf_name) {
+        const link = document.createElement("a");
+        link.href = `data:application/pdf;base64,${result.pdf}`;
+        link.download = result.pdf_name;
+        link.textContent = `Descargar ${result.pdf_name}`;
+        answer.append(link);
+      }
     } catch (error) {
       answer.replaceChildren(el("div", error.message, "note bad"));
     } finally {
