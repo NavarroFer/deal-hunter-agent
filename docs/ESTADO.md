@@ -9,6 +9,7 @@ Actualizá este archivo cuando cambie algo de acá.
 - Web publicada con `/probar` para PDF, Excel, CSV y texto. Un botón descarga `presupuestos-de-ejemplo.zip` (3 CSV y 2 PDF de `docs/`) para probar la carga. El zip es una copia: si cambian esos archivos, hay que rearmarlo.
 - Cuando el mail está autorizado, el botón de `/probar` dice «Confirmar y enviar la orden»; si no, «Quiero el PDF de la orden».
 - API del agente publicada en Vercel.
+- La portada abre con el problema animado: el precio unitario más bajo del ejemplo termina siendo el total más caro, por el IVA. El tablero quedó en la sección siguiente.
 - La portada termina con una banda que enlaza al agente en Agentverse y al código.
 - Presupuestos en texto libre y PDF en la versión publicada, leídos con OpenAI (`gpt-4o-mini`). Probado con texto y con dos PDF inventados.
 - Deploy automático a Luxor al mergear a `main`. Desde el 2026-12-12 a las 16:27 UTC la variable `LUXOR_SESSION_ID` apunta a `deal-hunter-mdp`. El sandbox anterior, `deal-hunter-agent`, quedó en pausa hasta el 2026-12-19. La comparación llega al agente de chat. Un «confirmo» dirigido a ASI:One, y no al agente, no llega: ver límites.
