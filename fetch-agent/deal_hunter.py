@@ -419,9 +419,9 @@ def _confirm(sender: str, deadline: float) -> dict[str, Any]:
                 "definir PO_TEST_RECIPIENT o agregarlo a PO_ALLOWED_RECIPIENTS."
             )
         if order["message"] is None:  # built once, so a retry sends the identical order
-            page = purchase_order.render(order["number"], order["today"], order["buyer"],
-                                         order["need"], quote, order["currency"])
-            order["message"] = purchase_order.build_message(order["number"], quote.supplier, to, page)
+            page, pdf = purchase_order.compose(order["number"], order["today"], order["buyer"],
+                                               order["need"], quote, order["currency"])
+            order["message"] = purchase_order.build_message(order["number"], quote.supplier, to, page, pdf)
         timeout = max(min(8.0, deadline - time.monotonic()), 1.0)
         email_id = purchase_order.send(order["message"], order["number"], sender, timeout)
     except purchase_order.SendError as exc:

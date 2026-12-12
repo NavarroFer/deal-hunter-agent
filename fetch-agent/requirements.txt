@@ -3,4 +3,5 @@ uagents-core>=0.3.0
 openai>=1.50.0
 python-dotenv>=1.0.0
 pypdf>=5.0.0
+fpdf2>=2.8.2
 llama-cloud>=2.21.0,<3

@@ -37,7 +37,7 @@ Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` m
 | `deal_hunter.py` | Orquesta los dos turnos: comparar, después confirmar o cancelar |
 | `quotes.py` | Lee presupuestos, normaliza moneda e IVA, puntúa. No usa la red |
 | `quote_sources.py` | Convierte adjuntos y links `https` a texto |
-| `purchase_order.py` | HTML de la orden, destinatarios permitidos, límites y envío por Resend |
+| `purchase_order.py` | Mail y PDF de la orden (misma estética que la landing), destinatarios permitidos, límites y envío por Resend |
 | `llm_client.py` | Cliente de Nebius Token Factory u OpenAI |
 | `agent.py` | Agente uAgents: chat de ASI:One, ACK, tope de 15 s. Al conectar el mailbox publica nombre, @handle, descripción y README. Al terminar cada pedido loguea `Request finished status=...` y, si el envío falla, `http=` o `error=` |
 | `agentverse_readme.md` | Texto del perfil en Agentverse, escrito para quien compara presupuestos |

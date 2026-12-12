@@ -12,6 +12,7 @@ Actualizá este archivo cuando cambie algo de acá.
 - Deploy automático a Luxor al mergear a `main`. La comparación llega al agente de chat. Un «confirmo» dirigido a ASI:One, y no al agente, no llega: ver límites.
 - El chat deja en el log cómo terminó cada pedido: `Request finished status=sent` (o `send_failed`, `nothing_pending`, etc.). Si el envío falla, agrega `http=403` o `error=TimeoutError`. No escribe direcciones, claves, el remitente ni el cuerpo de Resend.
 - El perfil de Agentverse sale del código: nombre **deal-hunter**, @**deal-hunter**, descripción y README de usuarios (`fetch-agent/agentverse_readme.md`). Se publican al hacer Connect → Mailbox en el inspector. Si el mailbox ya estaba conectado, hay que conectarlo de nuevo para que Agentverse reciba el texto nuevo.
+- El mail de la orden y el PDF adjunto usan la estética de la landing: fondo gris, encabezado naranja, tarjeta blanca y el total sobre durazno.
 
 ## Comparación en vivo
 
