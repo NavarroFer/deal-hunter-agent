@@ -30,7 +30,7 @@ _FILES = [
 
 class LiveComparisonTests(unittest.TestCase):
     def test_http_flow_routes_only_pdf_to_llamaparse_and_compares_all_items(self):
-        demo = json.loads((_DOCS / "comparacion-demo.json").read_text(encoding="utf-8"))["data"]
+        demo = json.loads((Path(__file__).parent / "examples" / "comparacion-demo.json").read_text(encoding="utf-8"))["data"]
         matrix = demo["unit_prices"]
         terms = {row["supplier"]: row for row in demo["rows"]}
         model_quotes = [
@@ -106,6 +106,39 @@ class LiveComparisonTests(unittest.TestCase):
         self.assertEqual(offers["Papelera Sur"]["quoted"], 4500)
         self.assertEqual(offers["Papelera Sur"]["with_iva"], 5445)
         self.assertEqual(offers["OfiMax"]["with_iva"], 5200)
+
+    def test_web_handler_preserves_the_proxy_session_in_both_modes(self):
+        tests = [
+            ("/message", "A" * 22),
+            ("/api-comparison", "B" * 22),
+            ("/message", "C" * 10),
+        ]
+        result = {"text": "prueba", "status": "needs_input"}
+        with (
+            patch("web.deal_hunter.run", return_value=result) as standard,
+            patch("web.deal_hunter.run_live", return_value=result) as live,
+            make_server(0) as server,
+        ):
+            worker = Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            try:
+                for path, token in tests:
+                    connection.request(
+                        "POST", path, body=b'{"text":"comparar"}',
+                        headers={"Content-Type": "application/json", "Cookie": "dh_session=" + token},
+                    )
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    response.read()
+            finally:
+                connection.close()
+                server.shutdown()
+                worker.join(timeout=3)
+
+        self.assertEqual([call.kwargs["sender"] for call in standard.call_args_list],
+                         ["web-" + "A" * 22, "web-local"])
+        live.assert_called_once_with("comparar", sender="web-" + "B" * 22, attachments=[])
 
     def test_llamaparse_failure_does_not_submit_an_incomplete_comparison(self):
         with (

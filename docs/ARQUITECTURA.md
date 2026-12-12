@@ -1,0 +1,117 @@
+# Arquitectura
+
+Deal Hunter Agent compara de 2 a 5 presupuestos de una compra, elige uno, arma la orden de compra y la manda por mail cuando el comprador confirma.
+
+## Mapa
+
+```text
+Navegador ──> landing/ (Next.js, Vercel)
+                  │  POST /api/agent  (proxy, misma cookie de sesión)
+                  v
+              fetch-agent/api/index.py (Vercel, Python) ──┐
+                                                          │
+ASI:One ──> fetch-agent/agent.py (uAgents, sandbox Luxor) ┼──> deal_hunter.py
+                                                          │       ├─ quote_sources.py  (PDF, links)
+fetch-agent/web.py (solo local) ──────────────────────────┘       ├─ quotes.py         (lectura y puntaje)
+                                                                  ├─ llm_client.py     (modelo, opcional)
+                                                                  └─ purchase_order.py (orden y Resend)
+```
+
+Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` maneja el flujo habitual y la confirmación. `run_live()` procesa los adjuntos para OpenAI y usa el mismo ranking.
+
+## Carpetas
+
+| Carpeta | Qué es | ¿Es del producto? |
+| --- | --- | --- |
+| `fetch-agent/` | El agente y su API web | Sí |
+| `landing/` | Página de venta y `/probar` | Sí |
+| `.github/` | Deploy del agente a Luxor | Sí |
+| `docs/` | Esta documentación | Sí |
+| `nebius-open/` | Adaptadores TS y Python de ejemplo para Nebius | No: viene del starter y el producto no los importa |
+| `ai-system/` | Plantillas del hackathon Merry Shipmas | No: son plantillas sin completar |
+
+## Archivos de `fetch-agent/`
+
+| Archivo | Qué hace |
+| --- | --- |
+| `deal_hunter.py` | Orquesta los dos turnos: comparar, después confirmar o cancelar |
+| `quotes.py` | Lee presupuestos, normaliza moneda e IVA, puntúa. No usa la red |
+| `quote_sources.py` | Convierte adjuntos y links `https` a texto |
+| `purchase_order.py` | HTML de la orden, destinatarios permitidos, límites y envío por Resend |
+| `llm_client.py` | Cliente de Nebius Token Factory u OpenAI |
+| `agent.py` | Agente uAgents: chat de ASI:One, ACK, tope de 15 s |
+| `web.py` + `web.html` | Servidor HTTP local y su página |
+| `api/index.py` | Entrada de Vercel: reusa `web.py` y le da a cada navegador su propia sesión |
+| `feedback.py` + `demo.py` + `demo.html` | Función aparte: agrupa feedback y lo prioriza |
+| `fetch_users_ping.py` | Telemetría de uso (hashea el remitente) |
+| `register_stub.py` | Imprime la dirección del agente en Agentverse |
+
+## Recorrido de una compra
+
+1. **Entrada.** Texto, tabla markdown, adjuntos (texto, CSV, PDF) o links `https`.
+2. **Separar.** `quotes.split_message` divide el mensaje en «qué necesito» y un bloque por presupuesto.
+3. **Leer.** Si todos los bloques tienen campos `Proveedor: …` completos, se leen con reglas locales. Si no, y hay modelo configurado, el modelo extrae un JSON. El modelo solo extrae: las cuentas y el ranking son código. Un email que devuelva el modelo vale solo si aparece en el texto del usuario.
+4. **Normalizar.** Una moneda (la cotización que diga el mensaje, o `open.er-api.com`) y con IVA (21% si el presupuesto no da la tasa).
+5. **Puntuar.** Precio 50, entrega 25, pago 15, datos completos 10. No pueden ganar los vencidos ni los que cotizan menos cantidad que la pedida (esto último se evalúa solo en presupuestos de un ítem).
+6. **Preguntar.** El ranking queda como orden pendiente de ese remitente durante 30 minutos.
+7. **Confirmar.** `confirmo` manda la orden por Resend y devuelve el ID de envío. `cancelar` la descarta.
+
+## Estados de la respuesta
+
+`run()` devuelve `{text, status, model, latency_ms}` y, cuando hubo ranking, `data`.
+
+| `status` | Significa |
+| --- | --- |
+| `needs_input` | Faltan presupuestos, no se pudieron leer o falta una cotización de moneda |
+| `awaiting_confirmation` | Hay ganador y espera `confirmo` o `cancelar` |
+| `no_winner` | Ninguno es elegible |
+| `sent` | Orden enviada |
+| `already_sent` | Se confirmó de nuevo una orden ya enviada |
+| `send_failed` | No se envió; queda pendiente para reintentar |
+| `nothing_pending` | No hay orden para confirmar o venció |
+| `cancelled` | Cancelada, o no había nada que cancelar |
+
+## API web
+
+`POST /message` y `POST /api-comparison` aceptan `Content-Type: application/json`:
+
+- `/message` compara presupuestos en el flujo habitual y recibe `confirmo` o `cancelar`.
+- `/api-comparison` analiza con OpenAI y convierte los PDF con LlamaParse. Devuelve, además, la matriz de precios unitarios.
+- `GET /demo-comparison` entrega el ranking de muestra precargado.
+
+Cuerpo para las operaciones POST:
+
+```json
+{
+  "text": "Necesito 200 resmas A4, comparame",
+  "files": [{ "name": "presupuesto.pdf", "mime": "application/pdf", "data": "<base64>" }]
+}
+```
+
+- Hasta cinco archivos. El proxy de la landing acepta hasta 4 MB de cuerpo.
+- La landing llama a `POST /api/agent` (`landing/app/api/agent/route.ts`), que elige la ruta del agente y guarda la cookie `dh_session`. El agente usa esa cookie para saber qué orden pendiente es de quién.
+- El Excel se convierte a texto en el navegador (`landing/app/probar/files.ts`). El agente no lee `.xlsx`.
+
+## Frontend
+
+| Archivo | Qué es |
+| --- | --- |
+| `app/page.tsx` | Portada: arma `components/hero.tsx` y `components/sections.tsx` |
+| `app/components/client.tsx` | Botones de la portada (la confirmación ahí es una simulación) |
+| `app/probar/` | Subida de archivos, ranking y confirmación |
+| `app/api/agent/route.ts` | Proxy hacia el agente |
+| `lib/data.ts` | Cifras del ejemplo que muestra la portada. Salen del puntaje real: si cambia la fórmula, hay que actualizarlas |
+| `app/globals.css` | Todo el estilo (tema Panel) |
+
+El contexto de producto está en [`landing/PRODUCT.md`](../landing/PRODUCT.md).
+
+## Seguridad que ya está puesta
+
+No la quites sin reemplazarla:
+
+- **Destinatarios restringidos:** la orden solo sale a `PO_TEST_RECIPIENT` o a lo que diga `PO_ALLOWED_RECIPIENTS`.
+- **Límites de envío:** 3 por hora por remitente y 20 por día.
+- **Links:** solo `https` público; se rechazan direcciones privadas.
+- **Prompts:** los presupuestos se tratan como datos, no como instrucciones.
+- **Orden:** todo lo que viene del chat se escapa antes de entrar al HTML.
+- **Navegador:** se exige JSON para forzar el preflight de CORS; el servidor local además valida el `Host`.

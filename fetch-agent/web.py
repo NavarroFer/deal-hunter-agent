@@ -11,89 +11,108 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import re
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import deal_hunter
-import quote_sources
 
 _HERE = Path(__file__).resolve().parent
-_DEMO_RESULT = _HERE.parent / "docs" / "comparacion-demo.json"
+_DEMO_RESULT = _HERE / "examples" / "comparacion-demo.json"
 _MAX_BODY = 4_000_000
 _MAX_API_BODY = 32 * 1024 * 1024
 _SENDER = "web-local"
+_COOKIE = "dh_session"
+_TOKEN = re.compile(r"[A-Za-z0-9_-]{22}")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args) -> None:
+        return
+
+    def _send(self, status: int, body: bytes, content_type: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
+        for name, value in self._extra_headers():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _extra_headers(self) -> list[tuple[str, str]]:
+        return []
+
+    def _session_token(self) -> str | None:
+        try:
+            morsel = SimpleCookie(self.headers.get("Cookie", "")).get(_COOKIE)
+        except CookieError:
+            return None
+        return morsel.value if morsel and _TOKEN.fullmatch(morsel.value) else None
+
+    def _sender(self) -> str:
+        token = self._session_token()
+        return f"web-{token}" if token else _SENDER
+
+    def _json(self, status: int, data: dict) -> None:
+        self._send(status, json.dumps(data).encode("utf-8"), "application/json")
+
+    def _allowed_host(self) -> bool:
+        # Blocks other websites from reaching this server through DNS rebinding.
+        return self.headers.get("Host", "").rsplit(":", 1)[0] in ("127.0.0.1", "localhost")
+
+    def do_GET(self) -> None:
+        if not self._allowed_host():
+            return self._json(403, {"error": "Solo acceso local."})
+        if self.path == "/demo-comparison":
+            try:
+                payload = _DEMO_RESULT.read_bytes()
+            except OSError:
+                return self._json(500, {"error": "Falta el resultado de la demo."})
+            return self._send(200, payload, "application/json; charset=utf-8")
+        if self.path != "/":
+            return self._json(404, {"error": "No existe."})
+        self._send(200, (_HERE / "web.html").read_bytes(), "text/html; charset=utf-8")
+
+    def do_POST(self) -> None:
+        if not self._allowed_host():
+            return self._json(403, {"error": "Solo acceso local."})
+        # A JSON content type forces a CORS preflight, so other sites cannot send orders.
+        api_request = self.path == "/api-comparison"
+        if (not api_request and self.path != "/message") or self.headers.get_content_type() != "application/json":
+            return self._json(404, {"error": "No existe."})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            limit = _MAX_API_BODY if api_request else _MAX_BODY
+            if not 0 < length <= limit:
+                return self._json(413, {"error": "El pedido está vacío o supera el tamaño admitido."})
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            text = body["text"]
+            if not isinstance(text, str):
+                raise ValueError("Falta el texto.")
+            uploaded = body.get("files", [])
+            if not isinstance(uploaded, list) or len(uploaded) > 5:
+                return self._json(400, {"error": "Adjuntá hasta cinco archivos."})
+            files = [(str(f["name"]), str(f["mime"]), base64.b64decode(f["data"], validate=True))
+                     for f in uploaded]
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            return self._json(400, {"error": "No pude leer el pedido o sus adjuntos."})
+        try:
+            if api_request:
+                result = deal_hunter.run_live(text, sender=self._sender(), attachments=files)
+            else:
+                result = deal_hunter.run(
+                    text, sender=self._sender(), load_attachments=(lambda: files) if files else None
+                )
+        except Exception as exc:
+            return self._json(500, {"error": f"No pude completar el pedido ({type(exc).__name__})."})
+        self._json(200, result)
 
 
 def make_server(port: int) -> ThreadingHTTPServer:
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, format: str, *args) -> None:
-            return
-
-        def _send(self, status: int, body: bytes, content_type: str) -> None:
-            self.send_response(status)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Frame-Options", "DENY")
-            self.end_headers()
-            self.wfile.write(body)
-
-        def _json(self, status: int, data: dict) -> None:
-            self._send(status, json.dumps(data).encode("utf-8"), "application/json")
-
-        def _local_host(self) -> bool:
-            # Blocks other websites from reaching this server through DNS rebinding.
-            return self.headers.get("Host", "").rsplit(":", 1)[0] in ("127.0.0.1", "localhost")
-
-        def do_GET(self) -> None:
-            if not self._local_host():
-                return self._json(403, {"error": "Solo acceso local."})
-            if self.path == "/demo-comparison":
-                try:
-                    payload = _DEMO_RESULT.read_bytes()
-                except OSError:
-                    return self._json(500, {"error": "Falta el resultado de la demo."})
-                return self._send(200, payload, "application/json; charset=utf-8")
-            if self.path != "/":
-                return self._json(404, {"error": "No existe."})
-            self._send(200, (_HERE / "web.html").read_bytes(), "text/html; charset=utf-8")
-
-        def do_POST(self) -> None:
-            if not self._local_host():
-                return self._json(403, {"error": "Solo acceso local."})
-            # A JSON content type forces a CORS preflight, so other sites cannot send orders.
-            api_request = self.path == "/api-comparison"
-            if (not api_request and self.path != "/message") or self.headers.get_content_type() != "application/json":
-                return self._json(404, {"error": "No existe."})
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-                limit = _MAX_API_BODY if api_request else _MAX_BODY
-                if not 0 < length <= limit:
-                    return self._json(413, {"error": "El pedido está vacío o supera el tamaño admitido."})
-                body = json.loads(self.rfile.read(length).decode("utf-8"))
-                text = body["text"]
-                if not isinstance(text, str):
-                    raise ValueError("Falta el texto.")
-                uploaded = body.get("files", [])
-                if not isinstance(uploaded, list) or len(uploaded) > 5:
-                    return self._json(400, {"error": "Adjuntá hasta cinco archivos."})
-                files = [(str(f["name"]), str(f["mime"]), base64.b64decode(f["data"], validate=True))
-                         for f in uploaded]
-            except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
-                return self._json(400, {"error": "No pude leer el pedido o sus adjuntos."})
-            try:
-                if api_request or any(quote_sources.is_pdf(*file) for file in files):
-                    result = deal_hunter.run_live(text, sender=_SENDER, attachments=files)
-                else:
-                    result = deal_hunter.run(
-                        text, sender=_SENDER, load_attachments=(lambda: files) if files else None
-                    )
-            except Exception as exc:
-                return self._json(500, {"error": f"No pude completar el pedido ({type(exc).__name__})."})
-            self._json(200, result)
-
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Deal Hunter Agent web front end")
