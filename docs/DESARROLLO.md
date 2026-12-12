@@ -98,7 +98,7 @@ De la landing:
 | Variable | Para qué |
 | --- | --- |
 | `AGENT_API_URL` | A qué agente reenvía el proxy |
-| `NEXT_PUBLIC_AGENT_URL` | Perfil en ASI:One; cambia el botón secundario. Requiere volver a compilar |
+| `NEXT_PUBLIC_AGENT_URL` | Perfil en ASI:One; cambia el botón secundario y el enlace «El agente» del final (sin la variable, va al perfil de Agentverse de `lib/data.ts`). Requiere volver a compilar |
 
 ## Flujo de trabajo
 

@@ -1,6 +1,6 @@
 import { Check, FileSpreadsheet, FileText, Plus } from "lucide-react";
 import type { CSSProperties } from "react";
-import { ars, pts, quantity, quotes, weights } from "../../lib/data";
+import { agentProfileUrl, agentUrl, ars, pts, quantity, quotes, repoUrl, weights } from "../../lib/data";
 import { Actions } from "./client";
 
 const [ofimax, papelera, norte] = quotes;
@@ -135,6 +135,25 @@ export function Close() {
       <h2>Probalo con tu próxima compra</h2>
       <p>Subí los presupuestos de tu compra o mirá quién gana en la demo con cinco presupuestos.</p>
       <Actions />
+    </section>
+  );
+}
+
+export function AgentBand() {
+  return (
+    <section className="agent-band">
+      <div>
+        <h2>También es un agente en ASI:One</h2>
+        <p>
+          Deal Hunter está publicado en Agentverse, de Fetch.ai, y habla el Chat Protocol: desde ASI:One le
+          escribís en castellano, le pasás los presupuestos y los compara. Para mandar la orden, respondé
+          «confirmo» en el chat del agente.
+        </p>
+      </div>
+      <div className="actions">
+        <a className="btn light" href={agentUrl || agentProfileUrl} target="_blank" rel="noreferrer">El agente</a>
+        <a className="btn outline" href={repoUrl} target="_blank" rel="noreferrer">El código</a>
+      </div>
     </section>
   );
 }

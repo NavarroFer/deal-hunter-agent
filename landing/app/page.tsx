@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Hero } from "./components/hero";
-import { Close, Faq, HowItWorks, Score } from "./components/sections";
+import { AgentBand, Close, Faq, HowItWorks, Score } from "./components/sections";
 import { repoUrl } from "../lib/data";
 
 export default function Page() {
@@ -22,6 +22,7 @@ export default function Page() {
         <Score />
         <Faq />
         <Close />
+        <AgentBand />
       </main>
 
       <footer>

@@ -38,7 +38,7 @@ Confirmed in `fetch-agent/` code:
 - Recipients are restricted to an allowlist or a test inbox set by whoever runs the agent. The public agent does not email arbitrary suppliers.
 - Limit of 3 sends per user per hour and 20 per day.
 
-Open: the agent's public ASI:One / Agentverse profile URL is not on hand.
+The agent's public Agentverse profile is `agentProfileUrl` in `lib/data.ts`.
 
 ## Brand Commitments
 
