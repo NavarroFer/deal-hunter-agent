@@ -7,7 +7,7 @@ Actualizá este archivo cuando cambie algo de acá.
 - Comparación, puntaje, confirmación y envío por Resend, con tests.
 - Función de feedback (`feedback:` en el chat, o `demo.py`).
 - Web publicada con `/probar` para PDF, Excel, CSV y texto. Un botón descarga `presupuestos-de-ejemplo.zip` (3 CSV y 2 PDF de `docs/`) para probar la carga. El zip es una copia: si cambian esos archivos, hay que rearmarlo.
-- Cuando el mail está autorizado, el botón de `/probar` dice «Confirmar y enviar la orden»; si no, «Quiero el PDF de la orden».
+- Cuando el mail está autorizado, el botón de `/probar` dice «Confirmar y enviar la orden»; si no, «Descargar PDF de la orden», que además lo descarga solo. La tarjeta del proveedor ganador tiene el mismo botón.
 - API del agente publicada en Vercel.
 - La portada abre con el problema animado: el precio unitario más bajo del ejemplo termina siendo el total más caro, por el IVA. El tablero quedó en la sección siguiente.
 - `/probar` usa el mismo diseño que la portada: una tarjeta por proveedor, sello si cotizó sin IVA, barras de puntaje y animaciones.

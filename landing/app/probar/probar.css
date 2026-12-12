@@ -21,6 +21,14 @@
 .result > .hint, .result > .note { justify-self: center; text-align: center; }
 
 .slips.ranked { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1.25rem; padding-top: 1.25rem; }
+/* Name, total, terms, score and action sit on shared rows, so the cards line up. */
+.ranked .slip { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: .75rem; align-content: start; padding: 2.25rem 1.25rem 1.25rem; }
+.ranked .slip.winner { translate: none; }
+.ranked .tags { margin: 0; padding: 0; align-self: end; }
+.ranked .tag { justify-self: stretch; text-align: center; border-radius: 10px; }
+.slip-actions { display: grid; gap: .5rem; align-content: start; }
+.slip-actions .btn { width: 100%; padding-inline: .75rem; border-radius: var(--radius); font-size: .9rem; text-align: center; }
+.slip-actions .hint { text-align: center; }
 .ranked h3 { margin: 0; }
 .ranked .total { flex-direction: column; align-items: flex-start; gap: 0; }
 .ranked .roll { justify-items: start; }

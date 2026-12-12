@@ -105,9 +105,37 @@ export function Results({
               <p className="tags">
                 <span className={`tag ${wins ? "good" : row.eligible ? "" : "bad"}`}>
                   {wins ? "Conviene: " : row.eligible ? `Puesto ${i + 1}: ` : "No puede ganar: "}
-                  {pts(row.score)} puntos
+                  {pts(row.score)} pts
                 </span>
               </p>
+              <div className="slip-actions">
+                {wins && reply.status === "awaiting_confirmation" && (
+                  <>
+                    {!settled && (
+                      <button
+                        className="btn primary small"
+                        type="button"
+                        disabled={busy !== ""}
+                        onClick={() => respond("confirmo")}
+                      >
+                        {data.sendable
+                          ? busy === "answer" ? "Enviando…" : "Confirmar y enviar por mail"
+                          : busy === "answer" ? "Armando…" : "Descargar PDF de la orden"}
+                      </button>
+                    )}
+                    {answer?.status === "sent" && <p className="hint">Orden enviada por mail.</p>}
+                    {answer?.pdf && answer.pdf_name && (
+                      <a
+                        className="btn secondary small"
+                        download={answer.pdf_name}
+                        href={`data:application/pdf;base64,${answer.pdf}`}
+                      >
+                        Descargar PDF
+                      </a>
+                    )}
+                  </>
+                )}
+              </div>
               {noVat.has(row.supplier) && <span className="stamp">Cotizó sin IVA</span>}
             </li>
           );
@@ -181,7 +209,7 @@ export function Results({
               >
                 {data.sendable
                   ? busy === "answer" ? "Enviando…" : "Confirmar y enviar la orden"
-                  : busy === "answer" ? "Armando…" : "Quiero el PDF de la orden"}
+                  : busy === "answer" ? "Armando…" : "Descargar PDF de la orden"}
                 <Send aria-hidden="true" />
               </button>
               <button
