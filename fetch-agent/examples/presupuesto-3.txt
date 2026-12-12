@@ -1,0 +1,6 @@
+Proveedor: Distribuidora Norte
+Ítem: Resma A4 75g | 200 | $4.900
+IVA: incluido
+Entrega: 7 días
+Pago: 50% anticipo
+Email: ventas@norte.example

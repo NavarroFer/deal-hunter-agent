@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feedback fix list</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+  textarea { width: 100%; box-sizing: border-box; font: inherit; padding: .75rem; }
+  button { font: inherit; font-weight: 600; padding: .5rem 1.25rem; cursor: pointer; }
+  .badge { border: 2px solid; border-radius: .4rem; padding: .4rem .75rem; margin: 1rem 0; overflow-wrap: anywhere; }
+  .live { border-color: #15803d; }
+  .simulated { border-color: #b45309; }
+  li { margin-bottom: 1rem; }
+  .meta, details { opacity: .75; font-size: .9rem; }
+</style>
+</head>
+<body>
+<h1>Feedback fix list</h1>
+<p id="mode">Checking mode&hellip;</p>
+<label for="text">Sample feedback, one item per line. Edit it.</label>
+<textarea id="text" rows="10">The app crashes when I upload a photo
+I can't log in after resetting my password
+Password reset email never arrives, cannot get into my account
+The dashboard is really slow to load
+Loading the report takes forever
+Buttons are cut off on my phone screen
+It crashed twice and I lost my draft
+Please add dark mode</textarea>
+<p><button id="run">Build fix list</button></p>
+<div id="status" role="status" aria-live="polite"></div>
+<ol id="list"></ol>
+<p class="meta">Rank = severity (1 to 3) &times; number of items.</p>
+<script>
+const $ = (id) => document.getElementById(id);
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+fetch("/config").then((r) => r.json()).then((c) => {
+  $("mode").textContent = c.live
+    ? `Live mode: each run calls Nebius Token Factory (${c.model}) and uses credit.`
+    : "Simulated mode: keyword rules only. No model is called.";
+}).catch(() => { $("mode").textContent = "Cannot reach the demo server."; });
+
+function badge(result) {
+  if (result.mode !== "live") {
+    let text = "SIMULATED: keyword rules, not a model result.";
+    if (result.live_error) {
+      text = `Live call failed. ${result.live_error} Model requested: ${result.model}, ` +
+             `${result.elapsed_ms} ms. ${usageText(result.usage)} Showing a SIMULATED result.`;
+    }
+    return el("div", text, "badge simulated");
+  }
+  const name = result.model + (result.model_reported ? "" : " (requested; API sent no name)");
+  return el("div", `LIVE on Nebius Token Factory | ${name} | ${result.elapsed_ms} ms | ${usageText(result.usage)}`, "badge live");
+}
+
+function usageText(usage) {
+  if (!usage) return "Token usage: not reported.";
+  return "Tokens reported by API: " +
+    Object.entries(usage).map(([k, v]) => `${k.replace("_tokens", "")} ${v}`).join(", ") + ".";
+}
+
+$("run").addEventListener("click", async () => {
+  $("run").disabled = true;
+  $("list").replaceChildren();
+  $("status").replaceChildren(el("p", "Working…"));
+  try {
+    const response = await fetch("/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: $("text").value }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    $("status").replaceChildren(badge(result));
+    for (const topic of result.topics) {
+      const row = document.createElement("li");
+      const details = document.createElement("details");
+      details.append(el("summary", "Feedback in this topic"));
+      for (const item of topic.items) details.append(el("div", item));
+      row.append(
+        el("strong", topic.topic),
+        el("div", topic.fix),
+        el("div", `${topic.count} ${topic.count === 1 ? "item" : "items"}, severity ${topic.severity}, score ${topic.score}`, "meta"),
+        details,
+      );
+      $("list").append(row);
+    }
+  } catch (error) {
+    $("status").replaceChildren(el("div", `Error: ${error.message}`, "badge simulated"));
+  } finally {
+    $("run").disabled = false;
+  }
+});
+</script>
+</body>
+</html>

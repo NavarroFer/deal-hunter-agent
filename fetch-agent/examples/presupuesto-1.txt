@@ -1,0 +1,7 @@
+Proveedor: Papelera Sur
+Ítem: Resma A4 75g | 200 | $4.500
+IVA: no incluido
+Entrega: 3 días
+Pago: 30 días
+Validez: 31/01/2027
+Email: ventas@papelerasur.example

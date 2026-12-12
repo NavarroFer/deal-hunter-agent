@@ -1,12 +1,12 @@
 """
-Merry Shipmas Fetch.ai uAgents / Agentverse Starter.
+Deal Hunter Agent (Merry Shipmas, Fetch.ai uAgents / Agentverse).
 
 Features:
 - Immediate ChatAcknowledgement on every inbound ChatMessage
 - Non-blocking Merry Shipmas telemetry via fetch_users_ping.track_shipmas_user(sender)
   (only on non-empty user text messages, never on empty session control frames)
 - Hard 15-second SLA guard (asyncio.wait_for) with clean structured fallback
-- Bounded in-memory multi-turn conversation history per sender
+- run_specialist_task(): quote comparison and purchase orders (deal_hunter.py)
 - Structured ASI:One response helper showing live model + latency proof
 """
 
@@ -14,10 +14,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import logging
 import os
 import time
-from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Awaitable, Callable, Sequence
 from uuid import uuid4
@@ -29,8 +29,10 @@ try:
 except ImportError:
     pass
 
+import deal_hunter
+import feedback
 from fetch_users_ping import track_shipmas_user
-from llm_client import complete_sync, resolve_llm_config
+from llm_client import resolve_llm_config
 
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(name)s: %(message)s")
 LOGGER = logging.getLogger("shipmas.fetch_agent")
@@ -41,12 +43,6 @@ _PLACEHOLDER_SEEDS = {
     "replace-with-a-random-seed-phrase",
     "shipmas-dev-seed-change-me",
 }
-
-_MAX_HISTORY_TURNS = 4
-_MAX_HISTORY_SENDERS = 256
-_HISTORY_TTL_SECONDS = 1800.0
-_CONVERSATION_HISTORY: OrderedDict[str, tuple[float, list[dict[str, str]]]] = OrderedDict()
-
 
 def _float_env(name: str, default: float) -> float:
     raw = os.getenv(name, "").strip()
@@ -75,35 +71,8 @@ def is_placeholder_seed(seed: str) -> bool:
     return cleaned in _PLACEHOLDER_SEEDS or cleaned.startswith("replace-with-")
 
 
-def _get_history(sender: str) -> list[dict[str, str]]:
-    now = time.monotonic()
-    entry = _CONVERSATION_HISTORY.get(sender)
-    if not entry:
-        return []
-    ts, turns = entry
-    if now - ts > _HISTORY_TTL_SECONDS:
-        _CONVERSATION_HISTORY.pop(sender, None)
-        return []
-    _CONVERSATION_HISTORY.move_to_end(sender)
-    return list(turns)
-
-
-def _append_history(sender: str, user_text: str, reply_text: str) -> None:
-    if not sender:
-        return
-    now = time.monotonic()
-    turns = _get_history(sender)
-    turns.append({"role": "user", "content": user_text[:600]})
-    turns.append({"role": "assistant", "content": reply_text[:600]})
-    turns = turns[-(2 * _MAX_HISTORY_TURNS) :]
-    _CONVERSATION_HISTORY[sender] = (now, turns)
-    _CONVERSATION_HISTORY.move_to_end(sender)
-    while len(_CONVERSATION_HISTORY) > _MAX_HISTORY_SENDERS:
-        _CONVERSATION_HISTORY.popitem(last=False)
-
-
-def reset_history() -> None:
-    _CONVERSATION_HISTORY.clear()
+def reset_state() -> None:
+    deal_hunter.reset()
 
 
 def extract_user_text(content_items: Sequence[object]) -> str:
@@ -145,13 +114,28 @@ def format_structured_reply(
 async def run_specialist_task(
     user_text: str,
     *,
-    history: list[dict[str, str]] | None = None,
+    sender: str,
+    load_attachments: Callable[[], list] | None = None,
+    sla_seconds: float = 15.0,
 ) -> dict:
-    """
-    Replace or extend this function with your real tool call, external API call,
-    or stateful workflow. Keep total runtime well under 15 seconds.
-    """
-    return await asyncio.to_thread(complete_sync, user_text, history=history)
+    """The agent's specialist work: Deal Hunter, plus the 'feedback:' fix list."""
+    body = feedback.match_command(user_text)
+    if body is not None:
+        try:
+            result = await asyncio.to_thread(
+                feedback.analyze, body, timeout=_float_env("LLM_TIMEOUT_SECONDS", 12.0)
+            )
+        except ValueError as exc:
+            return {"text": str(exc)}
+        return {"text": feedback.format_reply(result)}
+    # Finish a bit before the SLA so the user gets a specific error, not the generic fallback.
+    return await asyncio.to_thread(
+        deal_hunter.run,
+        user_text,
+        sender=sender,
+        load_attachments=load_attachments,
+        budget_seconds=max(sla_seconds - 1.5, 1.0),
+    )
 
 
 async def handle_user_query(
@@ -161,10 +145,11 @@ async def handle_user_query(
     sla_seconds: float | None = None,
     worker: Callable[[str], Awaitable[dict]] | None = None,
     track_usage: bool = True,
+    load_attachments: Callable[[], list] | None = None,
 ) -> str:
     """Core async query handler enforcing the <15s SLA guard and telemetry ping."""
     clean_text = (user_text or "").strip()
-    if not clean_text:
+    if not clean_text and load_attachments is None:
         return ""
 
     if track_usage:
@@ -173,42 +158,29 @@ async def handle_user_query(
     deadline = _float_env("AGENT_SLA_SECONDS", 15.0) if sla_seconds is None else sla_seconds
     started = time.perf_counter()
     cfg = resolve_llm_config()
-    history = _get_history(sender)
 
     try:
         if worker is not None:
-            result = await asyncio.wait_for(worker(clean_text), timeout=deadline)
+            job = worker(clean_text)
         else:
-            result = await asyncio.wait_for(
-                run_specialist_task(clean_text, history=history),
-                timeout=deadline,
+            job = run_specialist_task(
+                clean_text, sender=sender, load_attachments=load_attachments, sla_seconds=deadline
             )
-        reply_summary = str(result.get("text", "")).strip()
-        _append_history(sender, clean_text, reply_summary)
-        return format_structured_reply(
-            title="Specialist Result",
-            summary=reply_summary,
-            actions=[
-                "Reply with a specific constraint to refine this result.",
-                "Ask me to run the next step in your workflow.",
-            ],
-            model=str(result.get("model", cfg["model_id"] or "unconfigured")),
-            latency_ms=int(result.get("latency_ms", 0)),
-            status="completed",
-        )
+        result = await asyncio.wait_for(job, timeout=deadline)
+        reply = str(result.get("text", "")).strip()
+        if not reply.startswith(deal_hunter.TITLE):
+            reply = f"{deal_hunter.TITLE}\n\n{reply}"
+        return reply
     except asyncio.TimeoutError:
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         LOGGER.warning("SLA timeout after %d ms (deadline=%.1fs)", elapsed_ms, deadline)
         return format_structured_reply(
-            title="Fast Fallback (SLA Guard Triggered)",
+            title="Deal Hunter Agent - Fast Fallback (SLA Guard Triggered)",
             summary=(
-                "The upstream tool exceeded the agent's reply deadline, "
-                "so I returned early instead of hanging."
+                "No llegué a responder a tiempo, así que corto acá en lugar de dejar el chat colgado. "
+                "Si estabas confirmando un envío, respondé «confirmo» de nuevo: no se duplica."
             ),
-            actions=[
-                "Retry with a narrower request or fewer items.",
-                "Send 'status' to verify the agent is healthy.",
-            ],
+            actions=["Probá con menos presupuestos o pegando el texto en lugar de links."],
             model=cfg["model_id"] or "timeout-guard",
             latency_ms=elapsed_ms,
             status="fallback_timeout",
@@ -217,13 +189,29 @@ async def handle_user_query(
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         LOGGER.error("Specialist task failed after %d ms: %s: %s", elapsed_ms, type(exc).__name__, exc)
         return format_structured_reply(
-            title="Temporary Tool Error",
-            summary=f"Could not complete that request right now ({type(exc).__name__}).",
-            actions=["Try again in a few seconds with a concrete input."],
+            title="Deal Hunter Agent - Temporary Tool Error",
+            summary=f"No pude completar el pedido ({type(exc).__name__}).",
+            actions=["Volvé a intentar en unos segundos."],
             model=cfg["model_id"] or "error-guard",
             latency_ms=elapsed_ms,
             status="fallback_error",
         )
+
+
+def _attachment_loader(identity, items: list) -> Callable[[], list]:
+    """Download chat attachments from Agentverse storage (never from a URL sent in the chat)."""
+
+    def load() -> list:
+        from uagents_core.storage import ExternalStorage
+
+        storage = ExternalStorage(identity=identity)
+        files = []
+        for number, item in enumerate(items[:5], start=1):
+            data = storage.download(str(item.resource_id))
+            files.append((f"#{number}", data.get("mime_type", ""), base64.b64decode(data["contents"])))
+        return files
+
+    return load
 
 
 def create_uagent():
@@ -233,6 +221,8 @@ def create_uagent():
         ChatAcknowledgement,
         ChatMessage,
         EndSessionContent,
+        MetadataContent,
+        ResourceContent,
         StartSessionContent,
         TextContent,
         chat_protocol_spec,
@@ -269,11 +259,20 @@ def create_uagent():
         for item in msg.content:
             if isinstance(item, StartSessionContent):
                 ctx.logger.info("Chat session started (msg_id=%s)", msg.msg_id)
+                await ctx.send(
+                    sender,
+                    ChatMessage(
+                        timestamp=datetime.now(timezone.utc),
+                        msg_id=uuid4(),
+                        content=[MetadataContent(metadata={"attachments": "true"})],
+                    ),
+                )
             elif isinstance(item, EndSessionContent):
                 ctx.logger.info("Chat session ended (msg_id=%s)", msg.msg_id)
 
         user_text = extract_user_text(msg.content)
-        if not user_text:
+        files = [item for item in msg.content if isinstance(item, ResourceContent)]
+        if not user_text and not files:
             return
 
         # 3. Non-blocking Merry Shipmas usage ping (only for real user text messages)
@@ -285,6 +284,7 @@ def create_uagent():
             user_text,
             sender=sender,
             track_usage=False,  # Already tracked in step 3
+            load_attachments=_attachment_loader(ctx.agent.identity, files) if files else None,
         )
 
         await ctx.send(
@@ -305,7 +305,7 @@ def create_uagent():
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Merry Shipmas Fetch.ai uAgent starter")
+    parser = argparse.ArgumentParser(description="Deal Hunter Agent")
     parser.add_argument(
         "--local-test",
         type=str,

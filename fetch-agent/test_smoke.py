@@ -1,8 +1,9 @@
-"""Automated unit + HTTP smoke tests for fetch-agent/."""
+"""Automated unit + HTTP smoke tests for Deal Hunter Agent. No real keys, no outside network."""
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import io
 import json
 import os
@@ -10,175 +11,294 @@ import threading
 import time
 import unittest
 from contextlib import redirect_stdout
+from datetime import date
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import agent
+import deal_hunter
 import fetch_users_ping
+import purchase_order
+import quote_sources
+import quotes
+
+_HERE = Path(__file__).resolve().parent
+NEED = "Necesito 200 resmas A4, comparame estas 3 cotizaciones"
+QUOTES = [(_HERE / "examples" / f"presupuesto-{n}.txt").read_text() for n in (1, 2, 3)]
+REQUEST = "\n\n".join([NEED, *QUOTES])
+_BLANK = (
+    "NEBIUS_API_KEY", "NEBIUS_MODEL_ID", "NEBIUS_MODEL", "OPENAI_API_KEY", "OPENAI_MODEL",
+    "RESEND_API_KEY", "PO_TEST_RECIPIENT", "PO_ALLOWED_RECIPIENTS", "PO_FROM_EMAIL",
+    "PO_BUYER_NAME", "MS_PROJECT_ID", "MS_INGEST_KEY", "AGENT_SLA_SECONDS", "LLM_TIMEOUT_SECONDS",
+)
 
 
 class _MockServer:
+    """Stands in for Resend, the model API, the FX API and Shipmas telemetry."""
+
     def __init__(self) -> None:
-        self.ingest_calls: list[dict] = []
-        self.llm_calls: list[dict] = []
+        self.calls: list[dict] = []
+        self.resend_status = 200
+        self.model_content = ""
         parent = self
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, format: str, *args) -> None:
                 return
 
-            def do_POST(self) -> None:
-                length = int(self.headers.get("Content-Length", "0"))
-                raw = self.rfile.read(length).decode("utf-8")
-                body = json.loads(raw or "{}")
-
-                if self.path == "/api/v1/public/users":
-                    parent.ingest_calls.append(
-                        {
-                            "ingest_key": self.headers.get("X-MS-Ingest-Key"),
-                            "body": body,
-                            "raw": raw,
-                        }
-                    )
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/json")
-                    self.end_headers()
-                    self.wfile.write(b'{"ok": true}')
-                    return
-
-                if self.path == "/v1/chat/completions":
-                    parent.llm_calls.append(
-                        {
-                            "auth": self.headers.get("Authorization"),
-                            "body": body,
-                        }
-                    )
-                    reply = {
-                        "model": body.get("model"),
-                        "choices": [
-                            {
-                                "message": {
-                                    "content": "Found 2 direct flights and prepared booking options."
-                                }
-                            }
-                        ],
-                    }
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/json")
-                    self.end_headers()
-                    self.wfile.write(json.dumps(reply).encode("utf-8"))
-                    return
-
-                self.send_response(404)
+            def _reply(self, status: int, data: dict) -> None:
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
                 self.end_headers()
+                self.wfile.write(json.dumps(data).encode("utf-8"))
+
+            def do_GET(self) -> None:
+                self._reply(200, {"rates": {"ARS": 1000}})
+
+            def do_POST(self) -> None:
+                raw = self.rfile.read(int(self.headers.get("Content-Length", "0"))).decode("utf-8")
+                body = json.loads(raw or "{}")
+                parent.calls.append(
+                    {"path": self.path, "headers": dict(self.headers), "body": body, "raw": raw}
+                )
+                if self.path == "/emails":
+                    return self._reply(parent.resend_status, {"id": "email_123"})
+                if self.path == "/v1/chat/completions":
+                    return self._reply(200, {
+                        "model": "test/model",
+                        "choices": [{"message": {"content": parent.model_content}}],
+                    })
+                self._reply(200, {"ok": True})
 
         self._server = HTTPServer(("127.0.0.1", 0), Handler)
-        self.base_url = f"http://127.0.0.1:{self._server.server_address[1]}"
-        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
-        self._thread.start()
+        self.url = f"http://127.0.0.1:{self._server.server_address[1]}"
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+
+    def paths(self, path: str) -> list[dict]:
+        return [call for call in self.calls if call["path"] == path]
 
     def close(self) -> None:
         self._server.shutdown()
         self._server.server_close()
 
 
-class FetchAgentSmokeTests(unittest.TestCase):
+class _Base(unittest.TestCase):
     def setUp(self) -> None:
-        agent.reset_history()
+        agent.reset_state()
         self.mock = _MockServer()
-        self._orig_env = dict(os.environ)
-        os.environ["NEBIUS_API_KEY"] = "test-nebius-key"
-        os.environ["NEBIUS_BASE_URL"] = f"{self.mock.base_url}/v1"
-        os.environ["NEBIUS_MODEL_ID"] = "meta-llama/Meta-Llama-3.1-8B-Instruct"
+        self.addCleanup(self.mock.close)
+        env = patch.dict(os.environ, {name: "" for name in _BLANK})
+        env.start()
+        self.addCleanup(env.stop)
+        for target, value in (
+            ("purchase_order.RESEND_URL", f"{self.mock.url}/emails"),
+            ("deal_hunter.FX_URL", f"{self.mock.url}/fx/"),
+        ):
+            patcher = patch(target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
-        os.environ["MS_USERS_ENDPOINT"] = f"{self.mock.base_url}/api/v1/public/users"
+    def ask(self, text: str, sender: str = "agent1qbuyer", **kwargs) -> str:
+        kwargs.setdefault("track_usage", False)
+        return asyncio.run(agent.handle_user_query(text, sender=sender, **kwargs))
+
+    def allow_sending(self) -> None:
+        os.environ["RESEND_API_KEY"] = "re_test_key"
+        os.environ["PO_ALLOWED_RECIPIENTS"] = "@ofimax.example"
+
+
+class CompareTests(_Base):
+    def test_ranks_three_quotes_and_asks_for_confirmation(self) -> None:
+        reply = self.ask(REQUEST)
+        self.assertIn("Deal Hunter Agent", reply)
+        self.assertIn("**Ganador: OfiMax** (91.1/100)", reply)
+        # 1.089.000 (Papelera Sur with 21% IVA added) - 1.040.000
+        self.assertIn("**Ahorro frente al más caro:** ARS 49.000,00", reply)
+        self.assertIn("ARS 1.089.000,00", reply)
+        self.assertIn("Distribuidora Norte: falta validez", reply)
+        self.assertTrue(reply.endswith("¿Confirmo y envío la orden de compra a OfiMax?"))
+        self.assertEqual(self.mock.paths("/emails"), [])
+
+    def test_one_line_jury_prompt(self) -> None:
+        self.assertNotIn("\n", deal_hunter.EXAMPLE)
+        reply = self.ask(deal_hunter.EXAMPLE)
+        self.assertIn("**Ganador: OfiMax**", reply)
+
+    def test_markdown_table(self) -> None:
+        table = (
+            "Necesito 10 sillas\n"
+            "| Proveedor | Total | IVA | Entrega | Pago | Email |\n"
+            "|---|---|---|---|---|---|\n"
+            "| Alfa | $100.000 | incluido | 5 días | contado | a@alfa.example |\n"
+            "| Beta | $90.000 | incluido | 5 días | contado | b@beta.example |\n"
+        )
+        self.assertIn("**Ganador: Beta**", self.ask(table))
+
+    def test_converts_currency_with_stated_rate_or_fx_api(self) -> None:
+        pair = (
+            "Proveedor: Local; Total: $900.000; IVA: incluido; Entrega: 3 días; Pago: contado; "
+            "Email: a@l.example || Proveedor: Import; Total: USD 500; IVA: incluido; "
+            "Entrega: 3 días; Pago: contado; Email: b@i.example"
+        )
+        stated = self.ask(f"Necesito 1 notebook, dólar: 1500. {pair}")
+        self.assertIn("ARS 750.000,00", stated)
+        fetched = self.ask(f"Necesito 1 notebook. {pair}")
+        self.assertIn("ARS 500.000,00", fetched)
+        self.assertIn("open.er-api.com", fetched)
+
+    def test_expired_and_short_quotes_cannot_win(self) -> None:
+        reply = self.ask(
+            "Necesito 100 cajas. Proveedor: Vieja; Total: $10; Validez: 01/01/2020; Entrega: 1 día; "
+            "Pago: contado; Email: a@v.example || Proveedor: Corta; Ítem: caja | 10 | $1; "
+            "Entrega: 1 día; Pago: contado; Email: b@c.example || Proveedor: Buena; Total: $5.000; "
+            "Entrega: 9 días; Pago: contado; Email: c@b.example"
+        )
+        self.assertIn("**Ganador: Buena**", reply)
+        self.assertIn("vencido", reply)
+        self.assertIn("cotiza 10 unidades y pediste 100", reply)
+
+    def test_one_quote_or_small_talk_gets_help(self) -> None:
+        for text in ("hola", QUOTES[0]):
+            reply = self.ask(text)
+            self.assertIn("Deal Hunter Agent", reply)
+            self.assertIn("2 a 5 presupuestos", reply)
+
+    def test_free_text_uses_the_model_and_rejects_invented_email(self) -> None:
+        os.environ["NEBIUS_API_KEY"] = "test-nebius-key"
+        os.environ["NEBIUS_MODEL_ID"] = "test/model"
+        os.environ["NEBIUS_BASE_URL"] = f"{self.mock.url}/v1"
+        row = {"total": 100, "currency": "ARS", "iva_included": True, "delivery_days": 2,
+               "payment_terms": "contado"}
+        self.mock.model_content = json.dumps({"quotes": [
+            {**row, "supplier": "Uno", "email": "invented@evil.example"},
+            {**row, "supplier": "Dos", "total": 200, "email": "dos@dos.example"},
+        ]})
+        reply = self.ask(
+            "Presupuesto 1\nUno nos pasa cien pesos\nPresupuesto 2\nDos pide doscientos, dos@dos.example"
+        )
+        self.assertIn("lectura: test/model", reply)
+        self.assertIn("**Ganador: Uno**", reply)
+        self.assertIn("no trae email", reply)
+        self.assertNotIn("invented@evil.example", reply)
+
+    def test_bad_model_output_is_a_clear_error(self) -> None:
+        os.environ["NEBIUS_API_KEY"] = "test-nebius-key"
+        os.environ["NEBIUS_MODEL_ID"] = "test/model"
+        os.environ["NEBIUS_BASE_URL"] = f"{self.mock.url}/v1"
+        self.mock.model_content = "no soy JSON"
+        reply = self.ask("Presupuesto 1\nalgo\nPresupuesto 2\notra cosa")
+        self.assertIn("No pude leer al menos 2 presupuestos", reply)
+        self.assertIn("respuesta que no puedo usar", reply)
+
+    def test_text_attachments_are_read(self) -> None:
+        files = [(f"#{n}", "text/plain", text.encode()) for n, text in enumerate(QUOTES, start=1)]
+        reply = self.ask(NEED, load_attachments=lambda: files)
+        self.assertIn("**Ganador: OfiMax**", reply)
+
+    def test_links_must_be_public_https(self) -> None:
+        for url in ("http://example.com/a", "https://127.0.0.1/a", "https://localhost/a",
+                    "file:///etc/passwd", "https://example.com:8443/a"):
+            with self.subTest(url), self.assertRaises(ValueError):
+                quote_sources.fetch_link(url, timeout=1)
+
+
+class SendTests(_Base):
+    def test_confirm_sends_the_order_once_and_returns_the_id(self) -> None:
+        self.allow_sending()
+        self.ask(REQUEST)
+        reply = self.ask("sí, confirmo")
+        self.assertIn("Deal Hunter Agent", reply)
+        self.assertIn("ID de envío de Resend: `email_123`", reply)
+        (call,) = self.mock.paths("/emails")
+        self.assertEqual(call["headers"]["Authorization"], "Bearer re_test_key")
+        self.assertTrue(call["headers"]["Idempotency-Key"].startswith(f"OC-{date.today():%Y%m%d}-"))
+        self.assertEqual(call["body"]["to"], ["ventas@ofimax.example"])
+        page = base64.b64decode(call["body"]["attachments"][0]["content"]).decode()
+        self.assertEqual(page, call["body"]["html"])
+        for expected in ("OfiMax", "Resma A4 75g", "ARS 1.040.000,00", "Comprador no informado"):
+            self.assertIn(expected, page)
+        self.assertIn("ya se envió", self.ask("confirmo"))
+        self.assertEqual(len(self.mock.paths("/emails")), 1)
+
+    def test_test_recipient_redirects_and_is_masked(self) -> None:
+        os.environ["RESEND_API_KEY"] = "re_test_key"
+        os.environ["PO_TEST_RECIPIENT"] = "owner@inbox.example"
+        card = self.ask(REQUEST)
+        self.assertIn("o***@inbox.example", card)
+        self.assertNotIn("owner@", card + self.ask("confirmo"))
+        self.assertEqual(self.mock.paths("/emails")[0]["body"]["to"], ["owner@inbox.example"])
+
+    def test_unauthorized_recipient_gets_nothing(self) -> None:
+        os.environ["RESEND_API_KEY"] = "re_test_key"
+        self.assertIn("no está en la lista", self.ask(REQUEST))
+        self.assertIn("No se envió", self.ask("confirmo"))
+        self.assertEqual(self.mock.paths("/emails"), [])
+
+    def test_no_confirmation_without_the_exact_words(self) -> None:
+        self.allow_sending()
+        self.ask(REQUEST)
+        self.ask("no confirmo nada todavía, tengo dudas")
+        self.assertEqual(self.mock.paths("/emails"), [])
+
+    def test_cancel_and_other_senders_cannot_send(self) -> None:
+        self.allow_sending()
+        self.ask(REQUEST)
+        self.assertIn("No hay ninguna orden pendiente", self.ask("confirmo", sender="agent1qother"))
+        self.assertIn("Cancelada", self.ask("cancelar"))
+        self.assertIn("No hay ninguna orden pendiente", self.ask("confirmo"))
+        self.assertEqual(self.mock.paths("/emails"), [])
+
+    def test_missing_key_and_resend_error_are_clear_and_retryable(self) -> None:
+        os.environ["PO_ALLOWED_RECIPIENTS"] = "ventas@ofimax.example"
+        self.ask(REQUEST)
+        self.assertIn("falta RESEND_API_KEY", self.ask("confirmo"))
+        os.environ["RESEND_API_KEY"] = "re_test_key"
+        self.mock.resend_status = 403
+        self.assertIn("Resend respondió HTTP 403", self.ask("confirmo"))
+        self.mock.resend_status = 200
+        self.assertIn("email_123", self.ask("confirmo"))
+        keys = {call["headers"]["Idempotency-Key"] for call in self.mock.paths("/emails")}
+        self.assertEqual(len(keys), 1)
+
+    def test_send_limit_per_sender(self) -> None:
+        self.allow_sending()
+        for _ in range(3):
+            self.ask(REQUEST)
+            self.assertIn("email_123", self.ask("confirmo"))
+        self.ask(REQUEST)
+        self.assertIn("límite de envíos", self.ask("confirmo"))
+        self.assertEqual(len(self.mock.paths("/emails")), 3)
+
+    def test_order_escapes_html_from_the_chat(self) -> None:
+        quote = quotes.Quote(supplier="<script>x</script>", total=121, iva_included=True)
+        page = purchase_order.render("OC-1", date.today(), "<b>", "cosas", quote, "ARS")
+        self.assertNotIn("<script>", page)
+        self.assertIn("ARS 100,00", page)
+
+
+class AgentTests(_Base):
+    def test_telemetry_hashes_the_sender(self) -> None:
+        os.environ["MS_USERS_ENDPOINT"] = f"{self.mock.url}/api/v1/public/users"
         os.environ["MS_PROJECT_ID"] = "proj_fetch_smoke"
         os.environ["MS_INGEST_KEY"] = "test-ingest-key"
-
-    def tearDown(self) -> None:
-        self.mock.close()
-        os.environ.clear()
-        os.environ.update(self._orig_env)
-
-    def test_end_to_end_query_and_telemetry(self) -> None:
         sender = "agent1qtestuser0001"
-        # asyncio.run waits for the telemetry executor during shutdown.
-        reply = asyncio.run(
-            agent.handle_user_query(
-                "Find direct flights from SFO to LHR tomorrow",
-                sender=sender,
-                sla_seconds=5.0,
-            )
-        )
-        self.assertIn("### Specialist Result", reply)
-        self.assertIn("Found 2 direct flights", reply)
-        self.assertIn("meta-llama/Meta-Llama-3.1-8B-Instruct", reply)
-        self.assertIn("status: completed", reply)
-
-        self.assertEqual(len(self.mock.ingest_calls), 1)
-        ping = self.mock.ingest_calls[0]
+        self.ask(REQUEST, sender=sender, track_usage=True)
+        (ping,) = self.mock.paths("/api/v1/public/users")
         self.assertNotIn(sender, ping["raw"])
-        self.assertEqual(ping["ingest_key"], "test-ingest-key")
-        self.assertEqual(
-            ping["body"],
-            {
-                "project_id": "proj_fetch_smoke",
-                "channel": "fetch",
-                "hashed_person_id": "u_a0eb0eec4d4e80f19fc410b5",
-            },
-        )
-        self.assertEqual(len(self.mock.llm_calls), 1)
-        self.assertEqual(
-            self.mock.llm_calls[0]["body"]["model"],
-            "meta-llama/Meta-Llama-3.1-8B-Instruct",
-        )
-
-        # Follow-up turn from same sender should include prior context.
-        asyncio.run(
-            agent.handle_user_query(
-                "Make it 2 bullets",
-                sender=sender,
-                sla_seconds=5.0,
-                track_usage=False,
-            )
-        )
-        self.assertEqual(len(self.mock.llm_calls), 2)
-        second_messages = self.mock.llm_calls[1]["body"]["messages"]
-        self.assertGreaterEqual(len(second_messages), 4)
-        self.assertEqual(second_messages[1]["role"], "user")
-        self.assertEqual(second_messages[2]["role"], "assistant")
-
-    def test_openai_fallback_when_nebius_unset_or_placeholder(self) -> None:
-        os.environ["NEBIUS_API_KEY"] = "your-nebius-api-key"
-        os.environ["NEBIUS_MODEL_ID"] = "your-active-nebius-model-id"
-        os.environ["OPENAI_API_KEY"] = "test-openai-key"
-        os.environ["OPENAI_BASE_URL"] = f"{self.mock.base_url}/v1"
-        os.environ["OPENAI_MODEL"] = "gpt-4o-mini"
-        os.environ["AGENT_SLA_SECONDS"] = ""  # blank env must not crash
-
-        reply = asyncio.run(
-            agent.handle_user_query(
-                "Draft a 3-step checklist",
-                sender="agent1qopenaiuser",
-                track_usage=False,
-            )
-        )
-        self.assertIn("status: completed", reply)
-        self.assertIn("gpt-4o-mini", reply)
-        self.assertEqual(self.mock.llm_calls[0]["auth"], "Bearer test-openai-key")
-        self.assertEqual(self.mock.llm_calls[0]["body"]["model"], "gpt-4o-mini")
+        self.assertEqual(ping["body"], {
+            "project_id": "proj_fetch_smoke",
+            "channel": "fetch",
+            "hashed_person_id": "u_a0eb0eec4d4e80f19fc410b5",
+        })
 
     def test_session_control_frames_extract_empty_text_and_skip_telemetry(self) -> None:
-        frames = [
-            SimpleNamespace(type="start-session"),
-            SimpleNamespace(type="end-session"),
-            SimpleNamespace(type="text", text="   "),
-        ]
+        frames = [SimpleNamespace(type="start-session"), SimpleNamespace(type="end-session"),
+                  SimpleNamespace(type="text", text="   ")]
         self.assertEqual(agent.extract_user_text(frames), "")
-        reply = asyncio.run(agent.handle_user_query("   ", sender="agent1qempty", track_usage=True))
-        self.assertEqual(reply, "")
-        self.assertEqual(self.mock.ingest_calls, [])
+        self.assertEqual(self.ask("   ", track_usage=True), "")
+        self.assertEqual(self.mock.calls, [])
 
     def test_placeholder_seed_detection(self) -> None:
         self.assertTrue(agent.is_placeholder_seed(""))
@@ -188,38 +308,26 @@ class FetchAgentSmokeTests(unittest.TestCase):
     def test_sla_timeout_guard_returns_fast_fallback(self) -> None:
         async def slow_worker(_prompt: str) -> dict:
             await asyncio.sleep(2.0)
-            return {"text": "too late", "model": "slow", "latency_ms": 2000}
+            return {"text": "too late"}
 
         started = time.perf_counter()
-        reply = asyncio.run(
-            agent.handle_user_query(
-                "Slow request",
-                sender="agent1qslowtest",
-                sla_seconds=0.15,
-                worker=slow_worker,
-                track_usage=False,
-            )
-        )
-        elapsed = time.perf_counter() - started
-        self.assertLess(elapsed, 0.8)
-        self.assertIn("Fast Fallback (SLA Guard Triggered)", reply)
+        reply = self.ask("Slow request", sla_seconds=0.15, worker=slow_worker)
+        self.assertLess(time.perf_counter() - started, 0.8)
+        self.assertIn("Deal Hunter Agent", reply)
         self.assertIn("status: fallback_timeout", reply)
 
     def test_telemetry_never_raises_on_network_failure(self) -> None:
-        with patch("urllib.request.urlopen", side_effect=OSError("unreachable")) as request:
+        with patch.dict(os.environ, {"MS_PROJECT_ID": "p", "MS_INGEST_KEY": "k"}), \
+                patch("urllib.request.urlopen", side_effect=OSError("unreachable")) as request:
             fetch_users_ping._post_ping("agent1qunreachable")
         request.assert_called_once()
 
-    def test_local_test_cli_does_not_track(self) -> None:
+    def test_local_test_cli(self) -> None:
         output = io.StringIO()
-        with (
-            patch("sys.argv", ["agent.py", "--local-test", "Find direct flights"]),
-            redirect_stdout(output),
-        ):
+        with patch("sys.argv", ["agent.py", "--local-test", deal_hunter.EXAMPLE]), \
+                redirect_stdout(output):
             agent.main()
-        self.assertIn("status: completed", output.getvalue())
-        self.assertEqual(len(self.mock.llm_calls), 1)
-        self.assertEqual(self.mock.ingest_calls, [])
+        self.assertIn("Deal Hunter Agent", output.getvalue())
 
 
 if __name__ == "__main__":

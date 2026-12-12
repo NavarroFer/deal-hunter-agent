@@ -95,6 +95,7 @@ def complete_sync(
     system_prompt: str = DEFAULT_SYSTEM_PROMPT,
     history: list[dict[str, str]] | None = None,
     timeout_seconds: float | None = None,
+    max_tokens: int = 320,
 ) -> dict[str, Any]:
     """Run a chat completion against Nebius Token Factory or OpenAI and return text + telemetry."""
     started = time.perf_counter()
@@ -124,10 +125,10 @@ def complete_sync(
         "messages": messages,
     }
     if cfg["provider"] == "openai" and _is_reasoning_model(cfg["model_id"]):
-        body["max_completion_tokens"] = 320
+        body["max_completion_tokens"] = max_tokens
     else:
         body["temperature"] = 0.2
-        body["max_tokens"] = 320
+        body["max_tokens"] = max_tokens
 
     payload = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(

@@ -1,3 +1,5 @@
+> **This repo:** [Deal Hunter Agent](./fetch-agent/README.md), a Fetch.ai agent that compares supplier quotes and emails the purchase order. Built on the Merry Shipmas starter below.
+
 # Merry Shipmas Starter (`shipmas-starter`)
 
 Go from zero to a live, testable product in under 15 minutes.

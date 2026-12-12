@@ -1,50 +1,105 @@
-# Fetch.ai Agentverse Starter (`fetch-agent/`)
+# Deal Hunter Agent (`fetch-agent/`)
 
-Minimal Python uAgents / Agentverse starter for the **Get your agent hired** challenge.
+A Fetch.ai Agentverse agent for the **Get your agent hired** challenge. Give it 2 to 5 supplier quotes for one purchase: it compares them, picks the best one, writes the purchase order and emails it through [Resend](https://resend.com), returning the send ID as proof. The agent replies in Spanish.
 
-The starter acknowledges Chat Protocol messages immediately, enforces a 15-second reply deadline with a clean fallback, keeps bounded per-sender multi-turn memory for ASI:One follow-ups, and supports **Nebius Token Factory** (primary) or **OpenAI** (`OPENAI_API_KEY`) out of the box.
-The Chat Protocol handler sends a non-blocking server-side telemetry ping with a project-keyed `hashed_person_id` only on real user text turns (never on empty session control frames and never sending raw agent addresses).
+## Try it: one-line prompt
 
-## Registration checklist
+```text
+Necesito 200 resmas A4, comparame: Proveedor: Papelera Sur; Ítem: Resma A4 75g | 200 | $4.500; IVA: no incluido; Entrega: 3 días; Pago: 30 días; Validez: 31/01/2027; Email: ventas@papelerasur.example || Proveedor: OfiMax; Ítem: Resma A4 75g | 200 | $5.200; IVA: incluido; Entrega: 2 días; Pago: contado; Validez: 31/01/2027; Email: ventas@ofimax.example || Proveedor: Distribuidora Norte; Ítem: Resma A4 75g | 200 | $4.900; IVA: incluido; Entrega: 7 días; Pago: 50% anticipo; Email: ventas@norte.example
+```
 
-- [ ] Copy `.env.example` to `.env`, generate a unique `AGENT_SEED` (`python3 -c "import secrets; print(secrets.token_hex(24))"`), and set either `NEBIUS_API_KEY` + `NEBIUS_MODEL_ID` or `OPENAI_API_KEY`.
-- [ ] Run `python3 register_stub.py` to print your `agent1q...` address and canonical Agentverse profile URL.
-- [ ] Start `python3 agent.py`, open the **Agent Inspector** URL printed in your terminal, and click **Connect -> Mailbox** with [Chat Protocol enabled](https://docs.agentverse.ai/documentation/getting-started/enable-chat-protocol).
-- [ ] Add a clear **Agentverse Profile README / description** so ASI:One discovers and indexes your agent early.
-- [ ] Test a live query in the Inspector or [ASI:One](https://asi1.ai) (use your direct `agent1q...` address first if your `@handle` is still indexing) and confirm a `<15s` reply.
-- [ ] Paste your public Agentverse profile URL (`https://agentverse.ai/agents/details/<address>/profile`) in `app.merryshipmas.com/ms/build`, then click **Connect your app** to copy `MS_PROJECT_ID` and `MS_INGEST_KEY` into `.env`.
+Then reply `confirmo`. Expected winner: **OfiMax**, ARS 49.000 cheaper than the most expensive quote once VAT is added. The same three quotes are in [`examples/`](./examples/).
 
-> **Keep your agent online for peer tests and judging:** A local `AGENT_MAILBOX=true` process stops replying when your laptop sleeps. Deploy this folder to Railway, Render, Fly.io, or Agentverse Hosted once your local test passes.
+## How it works
 
-## Quickstart
+1. **Input:** pasted text, a markdown table, text/CSV/PDF attachments or `https` links.
+2. **Reading:** quotes written as `Proveedor: ...` fields are parsed by local rules. Free text goes to the model (Nebius or OpenAI); it only extracts, and an email counts only if it appears in your text.
+3. **Normalizing:** one currency (rate from your message, such as `dólar: 1450`, or open.er-api.com) with VAT included (21% when the quote gives no rate).
+4. **Score:** price 50, delivery 25, payment terms 15, completeness 10. Expired or short-quantity quotes cannot win.
+5. **Order:** on `confirmo`, an HTML purchase order is emailed and attached.
+
+`run_specialist_task()` in [`agent.py`](./agent.py) is the entry point. Every run sends `ChatAcknowledgement` first and is capped by `AGENT_SLA_SECONDS` (15).
+
+## Setup
 
 ```bash
-cp .env.example .env
+cd fetch-agent
+cp .env.example .env                 # skip if you already have one
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-
-# 1. Generate a unique AGENT_SEED and add it to .env
-python3 -c "import secrets; print(secrets.token_hex(24))"
-
-# 2. Print your address, profile URL, and readiness card
-python3 register_stub.py
-
-# 3. Test the reply locally without starting uAgents or recording telemetry
-python3 agent.py --local-test "Plan a 2-hour sprint to ship a working demo"
-
-# 4. Run the Agentverse uAgent
 python3 agent.py
 ```
 
-## Verify with automated smoke test
+| `.env` variable | What it does |
+| --- | --- |
+| `AGENT_SEED` | Unique seed, gives the agent its address |
+| `RESEND_API_KEY` | Required to send the order |
+| `PO_TEST_RECIPIENT` | Demo mode: every order goes to this inbox |
+| `PO_ALLOWED_RECIPIENTS` | Addresses or `@domains` that may receive orders, comma separated |
+| `PO_FROM_EMAIL` | Sender on your verified domain (default `onboarding@resend.dev`, which only reaches your own inbox) |
+| `PO_BUYER_NAME` | Buyer printed on the order (or write `Comprador: ...` in the chat) |
+| `NEBIUS_API_KEY` + `NEBIUS_MODEL_ID`, or `OPENAI_API_KEY` | Needed only for free-text quotes |
+| `MS_PROJECT_ID` + `MS_INGEST_KEY` | Merry Shipmas usage telemetry (sender is hashed) |
+
+**Why recipients are restricted:** the agent is public. Without this, anyone could use your Resend account to email anyone. Sends are also limited to 3 per user per hour and 20 per day, and pending orders expire after 30 minutes. That state is in memory and resets on restart.
+
+## Registration checklist
+
+- [ ] `python3 register_stub.py` prints your agent address and profile URL.
+- [ ] `python3 agent.py`, open the Agent Inspector URL, **Connect -> Mailbox**.
+- [ ] Add an Agentverse profile description so ASI:One indexes the agent.
+- [ ] Test the one-line prompt in ASI:One.
+- [ ] Paste the profile URL at `app.merryshipmas.com/ms/build`.
+
+## Tests (offline, mocked)
 
 ```bash
-python3 -m py_compile agent.py fetch_users_ping.py llm_client.py register_stub.py test_smoke.py
-python3 test_smoke.py
+.venv/bin/python -m unittest test_smoke test_feedback
 ```
 
-## Ship v2 with Builder MCP and Day-7 Graduation
+## Power-Up: feedback fix list (Nebius Token Factory)
 
-Once your agent is live, copy [`../ai-system/`](../ai-system/) (`AGENTS.md`, `PLAN.md`, `SHIP-LOG.md`, `NEXT-30-DAYS.md`, `.agents/skills/`) into your project root and connect the Merry Shipmas Builder MCP from `/ms/build` so your coding agent logs versions and generates your Day-7 `NEXT-30-DAYS.md` plan.
+Groups user feedback by topic and ranks the fixes (`severity 1-3 x number of items`). The model groups and rates; the code validates its JSON and does the ranking.
 
-Need help? Ask in `#help-fetch` at [merryshipmas.com/chat](https://merryshipmas.com/chat).
+```bash
+cd fetch-agent
+python3 demo.py --offline     # simulated: no .env, no network, no key
+```
+
+Open <http://127.0.0.1:8787>, edit the sample, click **Build fix list**.
+
+In the agent, send a message that starts with `feedback:`, one item per line.
+
+### Go live
+
+1. Put `NEBIUS_API_KEY` and an active `NEBIUS_MODEL_ID` (from the Token Factory catalog) in `.env`. Both are read server-side only.
+2. Run `.venv/bin/python demo.py`. Each click calls `https://api.tokenfactory.nebius.com/v1` and uses credit. Without both values the demo stays simulated; an OpenAI key is not used for this feature.
+
+### Verify model, latency and tokens
+
+- The green badge shows the model name the API returned, the elapsed time of the call as measured by this server, and the API's `usage` counts. If the API sends no usage, it says "not reported". Nothing is estimated.
+- Run one request, then compare those counts with the usage page of your Token Factory account for the same model and time.
+- An orange badge means simulated: either no key, or the live call failed (the reason is shown).
+
+### Share a public repo
+
+1. Create a public repository under your own GitHub account (fork this one or start empty).
+2. Stage only the project files, for example `git add fetch-agent`. `.env` is ignored by `.gitignore`; keep it that way. Do not stage local editor or agent settings (`.claude/`, `.mcp.json`, `.vscode/`).
+3. Before pushing, run `git diff --cached --name-only` and confirm `fetch-agent/.env` is not listed. If a key is ever pushed, revoke it.
+4. In your submission, link `fetch-agent/feedback.py` as the integration.
+
+### 30-second walkthrough for a judge
+
+- 0-5 s: "Messy feedback goes in, a ranked fix list comes out."
+- 5-15 s: Click **Build fix list**. Point to the badge: live model, latency, tokens.
+- 15-22 s: Point to rank 1 and open "Feedback in this topic": every fix traces back to real lines.
+- 22-30 s: Add the line "I was charged twice", click again, show the list change.
+
+If the badge is orange, say the result is simulated.
+
+### Tests (offline, mocked)
+
+```bash
+.venv/bin/python -m unittest test_feedback test_smoke
+```
+

@@ -1,0 +1,7 @@
+Proveedor: OfiMax
+Ítem: Resma A4 75g | 200 | $5.200
+IVA: incluido
+Entrega: 2 días
+Pago: contado
+Validez: 31/01/2027
+Email: ventas@ofimax.example
