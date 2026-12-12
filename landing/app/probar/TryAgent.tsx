@@ -2,7 +2,7 @@
 
 import { type CSSProperties, type DragEvent, useRef, useState } from "react";
 import { ars, weights } from "../../lib/data";
-import { attach, type Attachment, exampleFiles, MAX_DATA, MAX_FILES, rejection } from "./files";
+import { attach, type Attachment, MAX_DATA, MAX_FILES, rejection } from "./files";
 import { Upload } from "./Upload";
 import { UnitPrices, type UnitPriceMatrix } from "./UnitPrices";
 
@@ -76,21 +76,11 @@ export function TryAgent() {
     add([...event.dataTransfer.files]);
   }
 
-  async function loadExample() {
-    try {
-      setFiles(await exampleFiles());
-      setNeed("200 resmas A4");
-      setRejected("");
-    } catch (e) {
-      setRejected((e as Error).message);
-    }
-  }
-
-  async function compare(mode: Mode) {
+  async function compare(mode: "live" | "demo") {
     setReply(null);
     setAnswer(null);
     const empty = mode !== "demo" && !files.length && !text.trim();
-    setError(empty ? "Subí los presupuestos para compararlos." : "");
+    setError(empty ? "Subí o pegá los presupuestos para compararlos." : "");
     if (empty) return showResult();
     setBusy("compare");
     showResult();
@@ -146,7 +136,7 @@ export function TryAgent() {
         className={over ? "panel over" : "panel"}
         onSubmit={(event) => {
           event.preventDefault();
-          void compare("standard");
+          void compare("live");
         }}
         onDragOver={(e) => {
           e.preventDefault();
@@ -163,13 +153,13 @@ export function TryAgent() {
             setFiles(files.filter((_, i) => i !== index));
             setRejected("");
           }}
-          onExample={loadExample}
         />
         {rejected && <p className="note bad" role="alert">{rejected}</p>}
 
         <label className="need">
           Qué necesitás comprar (opcional)
           <input value={need} maxLength={120} placeholder="200 resmas A4" onChange={(e) => setNeed(e.target.value)} />
+          <span className="hint">Si indicás una cantidad, el agente la tiene en cuenta al comparar.</span>
         </label>
 
         <details className="paste">
@@ -181,9 +171,6 @@ export function TryAgent() {
         <div className="actions">
           <button className="btn primary" type="submit" disabled={busy !== ""}>
             {busy === "compare" ? "Comparando…" : "Comparar presupuestos"}
-          </button>
-          <button className="btn secondary" type="button" disabled={busy !== ""} onClick={() => compare("live")}>
-            Llamar a la API
           </button>
           <button className="btn secondary" type="button" disabled={busy !== ""} onClick={() => compare("demo")}>
             Ver demo con 5 presupuestos

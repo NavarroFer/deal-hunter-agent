@@ -26,7 +26,7 @@ Los [archivos de prueba](../docs) son tres CSV y dos PDF con los mismos diez art
 
 ### Análisis en vivo
 
-Adjuntá de dos a cinco cotizaciones y elegí **Llamar a la API**. El botón usa OpenAI para identificar proveedores, precios y artículos equivalentes. Los PDF adjuntos pasan primero por LlamaParse y OpenAI recibe su Markdown. Los CSV, Markdown y TXT se envían como texto. El servidor calcula el IVA y el ranking y muestra qué artículos o cantidades difieren. La orden requiere confirmación por separado.
+Adjuntá de dos a cinco cotizaciones y elegí **Comparar presupuestos** en `/probar` (o **Llamar a la API** en la web local de `web.py`). El botón usa OpenAI para identificar proveedores, precios y artículos equivalentes. Los PDF adjuntos pasan primero por LlamaParse y OpenAI recibe su Markdown. Los CSV, Markdown y TXT se envían como texto. El servidor calcula el IVA y el ranking y muestra qué artículos o cantidades difieren. La orden requiere confirmación por separado.
 
 Configurá `OPENAI_API_KEY` y, para los PDF, `LLAMA_CLOUD_API_KEY` en `fetch-agent/.env`. Reiniciá `web.py` después de cambiar las claves o actualizar el código. La demo precargada sigue disponible para comparar sin credenciales.
 

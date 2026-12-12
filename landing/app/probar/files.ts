@@ -63,15 +63,3 @@ export async function attach(file: File): Promise<Attachment> {
   const mime = MIME_TYPES[ext] || "text/plain";
   return { name: file.name, mime, data: await base64(blob, file.name) };
 }
-
-const EXAMPLES = ["presupuesto-papelera-sur.pdf", "presupuesto-ofimax.pdf", "presupuesto-distribuidora-norte.pdf"];
-
-export function exampleFiles(): Promise<File[]> {
-  return Promise.all(
-    EXAMPLES.map(async (name) => {
-      const response = await fetch(`/ejemplos/${name}`);
-      if (!response.ok) throw new Error("No pude cargar los ejemplos.");
-      return new File([await response.blob()], name, { type: "application/pdf" });
-    }),
-  );
-}

@@ -9,12 +9,10 @@ export function Upload({
   files,
   onAdd,
   onRemove,
-  onExample,
 }: {
   files: File[];
   onAdd: (added: File[]) => void;
   onRemove: (index: number) => void;
-  onExample: () => void;
 }) {
   return (
     <>
@@ -36,7 +34,7 @@ export function Upload({
         <label htmlFor="files" className="btn secondary small">Elegir archivos</label>
       </div>
 
-      {files.length > 0 ? (
+      {files.length > 0 && (
         <ul className="files">
           {files.map((file, i) => {
             const Icon = ["xlsx", "csv"].includes(extension(file.name)) ? FileSpreadsheet : FileText;
@@ -52,10 +50,6 @@ export function Upload({
             );
           })}
         </ul>
-      ) : (
-        <p className="example">
-          ¿No tenés ninguno a mano? <button type="button" onClick={onExample}>Cargar tres presupuestos de ejemplo</button>
-        </p>
       )}
     </>
   );

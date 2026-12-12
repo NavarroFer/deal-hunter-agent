@@ -133,7 +133,7 @@ export function Close() {
   return (
     <section className="close">
       <h2>Probalo con tu próxima compra</h2>
-      <p>Subí los presupuestos de tu compra, o cargá los de ejemplo, y mirá quién gana.</p>
+      <p>Subí los presupuestos de tu compra o mirá quién gana en la demo con cinco presupuestos.</p>
       <Actions />
     </section>
   );
