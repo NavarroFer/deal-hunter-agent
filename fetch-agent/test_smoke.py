@@ -44,6 +44,7 @@ class _MockServer:
 
     def __init__(self) -> None:
         self.calls: list[dict] = []
+        self.gets: list[str] = []
         self.resend_status = 200
         self.model_content = ""
         parent = self
@@ -59,6 +60,7 @@ class _MockServer:
                 self.wfile.write(json.dumps(data).encode("utf-8"))
 
             def do_GET(self) -> None:
+                parent.gets.append(self.path)
                 self._reply(200, {"rates": {"ARS": 1000}})
 
             def do_POST(self) -> None:
@@ -152,6 +154,26 @@ class CompareTests(_Base):
         self.assertIn("ARS 500.000,00", fetched)
         self.assertIn("open.er-api.com", fetched)
 
+    def test_fx_rates_are_fetched_together_and_reused(self) -> None:
+        def quote(supplier: str, total: str, email: str) -> str:
+            return (
+                f"Proveedor: {supplier}; Total: {total}; IVA: incluido; Entrega: 3 días; "
+                f"Pago: contado; Email: {email}"
+            )
+        text = "Necesito 1 notebook. " + " || ".join([
+            quote("Local A", "$900.000", "a@a.example"),
+            quote("Local B", "$800.000", "b@b.example"),
+            quote("Import USD", "USD 500", "c@c.example"),
+            quote("Import EUR", "EUR 400", "d@d.example"),
+        ])
+        first = self.ask(text)
+        self.assertIn("open.er-api.com", first)
+        self.assertIn("ARS 500.000,00", first)
+        self.assertIn("ARS 400.000,00", first)
+        self.assertEqual(sorted(path for path in self.mock.gets if path.startswith("/fx/")), ["/fx/EUR", "/fx/USD"])
+        self.ask(text)
+        self.assertEqual(sorted(path for path in self.mock.gets if path.startswith("/fx/")), ["/fx/EUR", "/fx/USD"])
+
     def test_expired_and_short_quotes_cannot_win(self) -> None:
         reply = self.ask(
             "Necesito 100 cajas. Proveedor: Vieja; Total: $10; Validez: 01/01/2020; Entrega: 1 día; "
@@ -168,6 +190,41 @@ class CompareTests(_Base):
             reply = self.ask(text)
             self.assertIn("### deal-hunter", reply)
             self.assertIn("2 a 5 presupuestos", reply)
+
+    def test_follow_up_repeats_the_pending_winner(self) -> None:
+        self.ask(REQUEST)
+        os.environ["NEBIUS_API_KEY"] = "test-nebius-key"
+        os.environ["NEBIUS_MODEL_ID"] = "test/model"
+        os.environ["NEBIUS_BASE_URL"] = f"{self.mock.url}/v1"
+        self.mock.model_content = "no soy JSON"
+        question = (
+            "¿Por qué ganó OfiMax y no el más barato? "
+            "Quiero entender el puntaje de entrega antes de confirmar la orden."
+        )
+        for text in ("¿por qué ganó?", "el mail está mal", question):
+            reply = self.ask(text)
+            self.assertIn("Sigue pendiente la orden para OfiMax (91.1/100).", reply)
+            self.assertIn("confirmo", reply)
+            self.assertIn("cancelar", reply)
+            self.assertNotIn("2 a 5 presupuestos", reply)
+        self.assertEqual(self.mock.paths("/v1/chat/completions"), [])
+        reply = self.ask("confirmo")
+        self.assertIn("OfiMax", reply)
+        self.assertNotIn("No hay ninguna orden pendiente", reply)
+
+    def test_new_quotes_replace_the_pending_order(self) -> None:
+        self.ask(REQUEST)
+        table = (
+            "Necesito 10 sillas\n"
+            "| Proveedor | Total | IVA | Entrega | Pago | Email |\n"
+            "|---|---|---|---|---|---|\n"
+            "| Alfa | $100.000 | incluido | 5 días | contado | a@alfa.example |\n"
+            "| Beta | $90.000 | incluido | 5 días | contado | b@beta.example |\n"
+        )
+        self.assertIn("**Ganador: Beta**", self.ask(table))
+        reply = self.ask("confirmo")
+        self.assertIn("Beta", reply)
+        self.assertNotIn("OfiMax", reply)
 
     def test_free_text_uses_the_model_and_rejects_invented_email(self) -> None:
         os.environ["NEBIUS_API_KEY"] = "test-nebius-key"
@@ -195,6 +252,21 @@ class CompareTests(_Base):
         reply = self.ask("Presupuesto 1\nalgo\nPresupuesto 2\notra cosa")
         self.assertIn("No pude leer al menos 2 presupuestos", reply)
         self.assertIn("respuesta que no puedo usar", reply)
+
+    def test_skips_the_model_when_the_turn_has_no_time_left(self) -> None:
+        os.environ["NEBIUS_API_KEY"] = "test-nebius-key"
+        os.environ["NEBIUS_MODEL_ID"] = "test/model"
+        os.environ["NEBIUS_BASE_URL"] = f"{self.mock.url}/v1"
+        started = time.perf_counter()
+        result = deal_hunter.run(
+            "Presupuesto 1\nUno nos pasa cien pesos\nPresupuesto 2\nDos pide doscientos",
+            sender="agent1qbuyer",
+            budget_seconds=0.05,
+        )
+        self.assertLess(time.perf_counter() - started, 0.8)
+        self.assertEqual(self.mock.paths("/v1/chat/completions"), [])
+        self.assertEqual(result["status"], "needs_input")
+        self.assertIn("no queda tiempo para consultar el modelo", result["text"])
 
     def test_text_attachments_are_read(self) -> None:
         files = [(f"#{n}", "text/plain", text.encode()) for n, text in enumerate(QUOTES, start=1)]

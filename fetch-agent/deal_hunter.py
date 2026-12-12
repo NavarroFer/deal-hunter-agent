@@ -29,10 +29,12 @@ from pdf_to_markdown import parse_uploaded_pdf
 TITLE = "### Deal Hunter Agent"
 FX_URL = "https://open.er-api.com/v6/latest/"
 _PENDING_TTL = 1800.0
+_FX_TTL = 600.0
 _MAX_PENDING = 256
 _lock = threading.Lock()
 _pending: OrderedDict[str, dict] = OrderedDict()
 _sent: OrderedDict[str, str] = OrderedDict()
+_fx_cache: dict[tuple[str, str], tuple[float, float]] = {}
 
 _MENTION = r"^\s*(?:@\S+\s+)?"
 _CONFIRM = re.compile(
@@ -83,6 +85,7 @@ _LIVE_INPUT_LIMIT = 80_000
 def reset() -> None:
     _pending.clear()
     _sent.clear()
+    _fx_cache.clear()
     purchase_order.reset_limits()
 
 
@@ -99,6 +102,31 @@ def _failure_code(exc: purchase_order.SendError) -> str | None:
     return None
 
 
+def _brings_quotes(text: str, attachments: list) -> bool:
+    """True when this turn is a new comparison, not a question about the pending order."""
+    if attachments or re.search(r"https?://", text):
+        return True
+    return len(q.split_message(text)[1]) >= 2
+
+
+def _current_pending(sender: str) -> dict | None:
+    with _lock:
+        order = _pending.get(sender)
+    if not order or time.monotonic() - order["created"] > _PENDING_TTL:
+        return None
+    return order
+
+
+def _remind(order: dict) -> dict[str, Any]:
+    supplier = str(order["quote"].supplier).replace("|", "/").replace("\n", " ")
+    return _result(
+        f"Sigue pendiente la orden para {supplier} ({order['quote'].score:.1f}/100).\n\n"
+        f"Respondé «confirmo» o «cancelar».\n"
+        f"¿Confirmo la orden de compra para {supplier}? Te la dejo en PDF.",
+        "awaiting_confirmation",
+    )
+
+
 def _help(problem: str = "") -> dict[str, Any]:
     intro = f"{problem}\n\n" if problem else ""
     return _result(
@@ -108,27 +136,55 @@ def _help(problem: str = "") -> dict[str, Any]:
     )
 
 
+def _cached_rate(currency: str, base: str) -> float | None:
+    with _lock:
+        cached = _fx_cache.get((currency, base))
+    if cached and time.monotonic() - cached[1] < _FX_TTL:
+        return cached[0]
+    return None
+
+
+def _fetch_rate(currency: str, base: str, timeout: float) -> float:
+    cached = _cached_rate(currency, base)
+    if cached is not None:
+        return cached
+    request = urllib.request.Request(FX_URL + urllib.parse.quote(currency),
+                                     headers={"User-Agent": "deal-hunter-agent/1.0"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        value = float(json.loads(response.read())["rates"][base])
+    if not 0 < value < 1e9:
+        raise ValueError
+    with _lock:
+        _fx_cache[(currency, base)] = (value, time.monotonic())
+    return value
+
+
 def _fx_rates(need: str, currencies: set[str], base: str, timeout: float) -> tuple[dict, list[str]]:
     rates, notes = {base: 1.0}, []
     stated = re.search(r"(?:1\s*USD\s*=|d[oó]lar\s*(?:a|:|=)|tipo de cambio\s*(?:a|:|=)?)\s*\$?\s*([\d.,]+)",
                        need, re.IGNORECASE)
+    missing = []
     for currency in sorted(currencies - {base}):
         if currency == "USD" and base == "ARS" and stated and (value := q.parse_amount(stated.group(1))):
             rates[currency] = value
             notes.append(f"1 USD = ARS {value:g} (cotización que indicaste)")
             continue
+        missing.append(currency)
+
+    def load(currency: str) -> tuple[str, float]:
         try:
-            request = urllib.request.Request(FX_URL + urllib.parse.quote(currency),
-                                             headers={"User-Agent": "deal-hunter-agent/1.0"})
-            with urllib.request.urlopen(request, timeout=timeout) as response:
-                value = float(json.loads(response.read())["rates"][base])
-            if not 0 < value < 1e9:
-                raise ValueError
+            return currency, _fetch_rate(currency, base, timeout)
         except Exception as exc:
             raise ValueError(
                 f"No pude obtener el cambio {currency}->{base}. Agregalo al mensaje, "
                 "por ejemplo «dólar: 1450», y volvé a enviar los presupuestos."
             ) from exc
+
+    loaded = [load(missing[0])] if len(missing) == 1 else []
+    if len(missing) > 1:
+        with ThreadPoolExecutor(max_workers=len(missing)) as pool:
+            loaded = list(pool.map(load, missing))
+    for currency, value in loaded:
         rates[currency] = value
         notes.append(f"1 {currency} = {base} {value:,.2f} (open.er-api.com, tasa de referencia)")
     return rates, notes
@@ -140,11 +196,14 @@ def _extract(blocks: list[str], text: str, deadline: float) -> tuple[list[q.Quot
     if len(local) >= 2 and len(local) == len(blocks) and all(x.is_complete() for x in local):
         return local, "reglas locales", ""
     cfg = resolve_llm_config()
-    if cfg["api_key"] and cfg["model_id"]:
-        timeout = min(float(os.getenv("LLM_TIMEOUT_SECONDS") or 12), deadline - time.monotonic())
+    remaining = deadline - time.monotonic()
+    if cfg["api_key"] and cfg["model_id"] and remaining < 1:
+        problem = "no queda tiempo para consultar el modelo"
+    elif cfg["api_key"] and cfg["model_id"]:
+        timeout = min(float(os.getenv("LLM_TIMEOUT_SECONDS") or 12), remaining)
         try:
             reply = complete_sync(text[:12_000], system_prompt=_SYSTEM_PROMPT,
-                                  timeout_seconds=max(timeout, 1.0), max_tokens=4000)
+                                  timeout_seconds=timeout, max_tokens=4000)
             found = q.quotes_from_model(reply["text"], text)
             if len(found) >= 2:
                 return found, str(reply["model"]), ""
@@ -197,26 +256,54 @@ def _card(ranked: list[q.Quote], need: str, base: str, notes: list[str]) -> str:
     return "\n".join(lines)
 
 
+def _is_markdown(name: str, mime: str) -> bool:
+    return name.lower().endswith(".md") or (mime or "").partition(";")[0].strip().lower() in (
+        "text/markdown", "application/markdown",
+    )
+
+
+def _read_attachment(item: tuple[str, str, bytes]) -> tuple[tuple[str, bool] | None, str]:
+    name, mime, data = item
+    try:
+        return (quote_sources.to_text(data, mime), _is_markdown(name, mime)), ""
+    except ValueError as exc:
+        return None, f"Adjunto {name}: {exc}."
+
+
+def _read_link(url: str) -> tuple[tuple[str, bool] | None, str]:
+    try:
+        return (quote_sources.fetch_link(url), False), ""
+    except ValueError as exc:
+        return None, f"Link {url}: {exc}."
+
+
+def _load_sources(attachments: list[tuple[str, str, bytes]], urls: list[str],
+                  ) -> tuple[list[tuple[str, bool]], list[str]]:
+    """Read files and links together. One source stays on this thread."""
+    files = attachments[:5]
+    if len(files) + len(urls) == 0:
+        return [], []
+    if len(files) + len(urls) == 1:
+        results = [_read_attachment(files[0])] if files else [_read_link(urls[0])]
+    else:
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            futures = [pool.submit(_read_attachment, item) for item in files]
+            futures += [pool.submit(_read_link, url) for url in urls]
+            results = [future.result() for future in futures]
+    extra, notes = [], []
+    for loaded, note in results:
+        if loaded:
+            extra.append(loaded)
+        if note:
+            notes.append(note)
+    return extra, notes
+
+
 def _compare(sender: str, text: str, attachments: list[tuple[str, str, bytes]],
              deadline: float) -> dict[str, Any]:
     need, blocks = q.split_message(text)
-    notes, extra = [], []
-    for name, mime, data in attachments[:5]:
-        try:
-            markdown = name.lower().endswith(".md") or (mime or "").partition(";")[0].strip().lower() in (
-                "text/markdown", "application/markdown",
-            )
-            extra.append((quote_sources.to_text(data, mime), markdown))
-        except ValueError as exc:
-            notes.append(f"Adjunto {name}: {exc}.")
     urls = list(dict.fromkeys(u.rstrip(".,;)") for u in re.findall(r"https?://[^\s|<>\"']+", text)))[:5]
-    if urls:
-        with ThreadPoolExecutor(max_workers=5) as pool:
-            for url, future in [(u, pool.submit(quote_sources.fetch_link, u)) for u in urls]:
-                try:
-                    extra.append((future.result(), False))
-                except ValueError as exc:
-                    notes.append(f"Link {url}: {exc}.")
+    extra, notes = _load_sources(attachments, urls)
     for source, markdown in extra:
         inner = [] if markdown else q.split_message(source)[1]
         blocks.extend(inner or [source])
@@ -488,6 +575,8 @@ def run(
             cancelled = _pending.pop(sender, None)
         result = _result("Cancelada. No envié nada." if cancelled else "No hay nada para cancelar.",
                          "cancelled")
+    elif not _brings_quotes(text, attachments) and (order := _current_pending(sender)):
+        result = _remind(order)
     else:
         result = _compare(sender, text, attachments, deadline)
     result["latency_ms"] = int((time.perf_counter() - started) * 1000)
