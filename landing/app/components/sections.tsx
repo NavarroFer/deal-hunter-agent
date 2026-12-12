@@ -139,6 +139,15 @@ export function Close() {
   );
 }
 
+export function Footer() {
+  return (
+    <footer>
+      <span>Deal Hunter Agent. Responde en español.</span>
+      <a href={repoUrl} target="_blank" rel="noreferrer">Código en GitHub</a>
+    </footer>
+  );
+}
+
 export function AgentBand() {
   return (
     <section className="agent-band">
