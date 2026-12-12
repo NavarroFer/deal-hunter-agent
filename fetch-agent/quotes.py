@@ -171,6 +171,25 @@ def _iva_flag(text: str) -> bool | None:
     return None
 
 
+_NET = re.compile(r"(?:\+|\bmas|\bsin|\bantes de)\s*(?:el )?iva\b|\bno incluyen? (?:el )?iva\b"
+                  r"|\biva\s*:?\s*(?:no\b|aparte|discriminado)")
+_GROSS = re.compile(r"\bcon iva\b|(?<!no )\bincluyen? (?:el )?iva\b|\biva\s*:?\s*(?:incl|si\b)")
+_PRICE_WORD = re.compile(r"precio|unitario|unidad|valor|importe|monto")
+
+
+def stated_iva(text: str) -> bool | None:
+    """Whether the quote says its prices include VAT. None when it is silent or says both."""
+    lines = plain(text).splitlines()
+    prices = [line for line in lines if _PRICE_WORD.search(line) and "total" not in line]
+    # Lines about prices decide. A grand total "con IVA" says nothing about the unit prices.
+    for group in (prices, [line for line in lines if "total" not in line]):
+        net = any(_NET.search(line) for line in group)
+        gross = any(_GROSS.search(line) for line in group)
+        if net or gross:
+            return None if net and gross else gross
+    return None
+
+
 def _quote_from_block(block: str) -> Quote | None:
     values: dict[str, list[str]] = {}
     for segment in re.split(r"[\n;]", block):
@@ -257,8 +276,11 @@ def requested_quantity(need: str) -> float | None:
     return parse_amount(found.group(1)) if found else None
 
 
-def quotes_from_model(content: str, source_text: str) -> list[Quote]:
-    """Validate the model's JSON. Amounts and emails are checked against the user's text."""
+def quotes_from_model(content: str, source_text: str, documents: list[str] = ()) -> list[Quote]:
+    """Validate the model's JSON. Amounts and emails are checked against the user's text.
+
+    `documents` holds one text per quote. What a document says about VAT beats the model.
+    """
     content = re.sub(r"<think>.*?</think>", "", content or "", flags=re.DOTALL)
     start, end = content.find("{"), content.rfind("}")
     try:
@@ -311,6 +333,12 @@ def quotes_from_model(content: str, source_text: str) -> list[Quote]:
             email=email,
             warnings=warnings,
         ))
+    names = [plain(quote.supplier) for quote in quotes]
+    for document in documents:
+        # Only a document that names a single supplier can be tied to its quote.
+        found = [quote for quote, name in zip(quotes, names) if name in plain(document)]
+        if len(found) == 1 and (stated := stated_iva(document)) is not None:
+            found[0].iva_included = stated
     return quotes
 
 
@@ -324,7 +352,13 @@ def fill_totals(quote: Quote, wanted: float | None) -> None:
     if quote.total is None or (computed and repeated):
         quote.total = computed
     elif computed and abs(quote.total - computed) > computed * 0.01:
-        quote.warnings.append("el total no coincide con la suma de los ítems")
+        rate = quote.iva_rate if quote.iva_rate is not None else DEFAULT_IVA
+        # The stated total may be on the other VAT basis than the unit prices.
+        other = computed / (1 + rate) if quote.iva_included else computed * (1 + rate)
+        if abs(quote.total - other) <= other * 0.01:
+            quote.total = computed
+        else:
+            quote.warnings.append("el total no coincide con la suma de los ítems")
 
 
 def comparable_amount(quote: Quote, amount: float, base: str, rates: dict[str, float]) -> float:
