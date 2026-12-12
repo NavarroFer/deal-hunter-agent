@@ -108,6 +108,8 @@ class Handler(BaseHTTPRequestHandler):
                 )
         except Exception as exc:
             return self._json(500, {"error": f"No pude completar el pedido ({type(exc).__name__})."})
+        # failure is only for the agent log. The web client treats an "error" key as a hard failure.
+        result.pop("failure", None)
         self._json(200, result)
 
 

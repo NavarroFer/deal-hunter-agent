@@ -39,7 +39,7 @@ Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` m
 | `quote_sources.py` | Convierte adjuntos y links `https` a texto |
 | `purchase_order.py` | HTML de la orden, destinatarios permitidos, límites y envío por Resend |
 | `llm_client.py` | Cliente de Nebius Token Factory u OpenAI |
-| `agent.py` | Agente uAgents: chat de ASI:One, ACK, tope de 15 s. Al conectar el mailbox publica nombre, @handle, descripción y README |
+| `agent.py` | Agente uAgents: chat de ASI:One, ACK, tope de 15 s. Al conectar el mailbox publica nombre, @handle, descripción y README. Al terminar cada pedido loguea `Request finished status=...` y, si el envío falla, `http=` o `error=` |
 | `agentverse_readme.md` | Texto del perfil en Agentverse, escrito para quien compara presupuestos |
 | `web.py` + `web.html` | Servidor HTTP local y su página |
 | `api/index.py` | Entrada de Vercel: reusa `web.py` y le da a cada navegador su propia sesión |
