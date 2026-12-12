@@ -75,7 +75,7 @@ python3 agent.py
 
 ## Registration checklist
 
-The public listing is `deal-hunter`, `@deal-hunter`, unless `AGENT_NAME` or `NEXT_PUBLIC_FETCH_HANDLE` say otherwise. Connecting the mailbox publishes the description and the user README in [`agentverse_readme.md`](./agentverse_readme.md). That file is what a buyer reads on Agentverse. This README is for whoever runs the agent.
+The public listing is `deal-hunter`, `@deal-hunter`, unless `AGENT_NAME` or `NEXT_PUBLIC_FETCH_HANDLE` say otherwise. `Deal Hunter` and `shipmas-specialist` count as unset. ASI:One chat replies open with that name. Connecting the mailbox publishes the description and the user README in [`agentverse_readme.md`](./agentverse_readme.md). That file is what a buyer reads on Agentverse. This README is for whoever runs the agent.
 
 - [ ] `python3 register_stub.py` prints your agent address, @handle and profile URL.
 - [ ] `python3 agent.py`, open the Agent Inspector URL, **Connect -> Mailbox**. That click writes the name, handle, description and README. Connect again after changing them.

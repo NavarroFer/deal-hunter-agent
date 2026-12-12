@@ -59,8 +59,8 @@ AGENT_DESCRIPTION = (
 _README_PATH = Path(__file__).with_name("agentverse_readme.md")
 _HANDLE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$")
 _PLACEHOLDER_HANDLES = {"", "your-agent-handle", "yourhandle"}
-# The starter's sample name. Deployments that still carry it get the product name.
-_PLACEHOLDER_NAMES = {"", "shipmas-specialist"}
+# Leftover names from the starter and the first listing. They yield the public name.
+_PLACEHOLDER_NAMES = {"", "shipmas-specialist", "deal hunter"}
 
 
 def _float_env(name: str, default: float) -> float:
@@ -93,7 +93,7 @@ def is_placeholder_seed(seed: str) -> bool:
 def public_profile() -> dict[str, str]:
     """Name, @handle, description and README published when the mailbox connects."""
     name = os.getenv("AGENT_NAME", "").strip()
-    if name in _PLACEHOLDER_NAMES:
+    if name.lower() in _PLACEHOLDER_NAMES:
         name = DEFAULT_AGENT_NAME
     if len(name) > 32:
         raise ValueError("AGENT_NAME puede tener hasta 32 caracteres.")
@@ -121,6 +121,25 @@ def public_profile() -> dict[str, str]:
 
 def mailbox_enabled() -> bool:
     return os.getenv("AGENT_MAILBOX", "true").lower() == "true"
+
+
+def published_name() -> str:
+    """Name ASI:One shows. A bad env value must not block the chat fallback."""
+    try:
+        return public_profile()["name"]
+    except ValueError:
+        return DEFAULT_AGENT_NAME
+
+
+def present_chat_reply(reply: str) -> str:
+    """Put the public name on the reply ASI:One renders. The web keeps its own title."""
+    heading = f"### {published_name()}"
+    text = (reply or "").strip()
+    if text.startswith(deal_hunter.TITLE):
+        text = text[len(deal_hunter.TITLE):].lstrip("\n")
+    if text.startswith(heading):
+        return text
+    return f"{heading}\n\n{text}" if text else heading
 
 
 def reset_state() -> None:
@@ -243,16 +262,13 @@ async def handle_user_query(
             )
         result = await asyncio.wait_for(job, timeout=deadline)
         log_request_outcome(result)
-        reply = str(result.get("text", "")).strip()
-        if not reply.startswith(deal_hunter.TITLE):
-            reply = f"{deal_hunter.TITLE}\n\n{reply}"
-        return reply
+        return present_chat_reply(str(result.get("text", "")).strip())
     except asyncio.TimeoutError:
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         LOGGER.warning("SLA timeout after %d ms (deadline=%.1fs)", elapsed_ms, deadline)
         log_request_outcome({"status": "fallback_timeout", "failure": "TimeoutError"})
         return format_structured_reply(
-            title="Deal Hunter Agent - Fast Fallback (SLA Guard Triggered)",
+            title=f"{published_name()} - Fast Fallback (SLA Guard Triggered)",
             summary=(
                 "No llegué a responder a tiempo, así que corto acá en lugar de dejar el chat colgado. "
                 "Si estabas confirmando un envío, respondé «confirmo» de nuevo: no se duplica."
@@ -267,7 +283,7 @@ async def handle_user_query(
         LOGGER.error("Specialist task failed after %d ms: %s", elapsed_ms, type(exc).__name__)
         log_request_outcome({"status": "fallback_error", "failure": type(exc).__name__})
         return format_structured_reply(
-            title="Deal Hunter Agent - Temporary Tool Error",
+            title=f"{published_name()} - Temporary Tool Error",
             summary=f"No pude completar el pedido ({type(exc).__name__}).",
             actions=["Volvé a intentar en unos segundos."],
             model=cfg["model_id"] or "error-guard",
