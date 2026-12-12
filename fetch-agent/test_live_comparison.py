@@ -63,6 +63,7 @@ class LiveComparisonTests(unittest.TestCase):
             patch.dict(os.environ, {"OPENAI_API_KEY": "test-openai-key"}, clear=True),
             patch("deal_hunter.parse_uploaded_pdf", side_effect=markdown) as parse,
             patch("deal_hunter.complete_sync", return_value=reply) as complete,
+            patch("deal_hunter._fetch_rate", return_value=1000) as fx,
             patch("deal_hunter.date") as clock,
             patch("deal_hunter._confirm") as confirm,
             make_server(0) as server,
@@ -74,7 +75,8 @@ class LiveComparisonTests(unittest.TestCase):
             try:
                 connection.request(
                     "POST", "/api-comparison",
-                    body=json.dumps({"text": "Compará las cotizaciones.", "files": files}).encode(),
+                    body=json.dumps({"text": "Compará las cotizaciones.", "files": files,
+                                     "comparison_currency": "USD"}).encode(),
                     headers={"Content-Type": "application/json"},
                 )
                 response = connection.getresponse()
@@ -97,15 +99,29 @@ class LiveComparisonTests(unittest.TestCase):
         self.assertEqual(result["status"], "awaiting_confirmation")
         data = result["data"]
         self.assertEqual(data["method"], "OpenAI · modelo-de-prueba")
+        self.assertEqual(data["currency"], "USD")
+        fx.assert_called_once()
+        self.assertEqual(fx.call_args.args[:2], ("USD", "ARS"))
         self.assertEqual(data["winner"], "OfiMax")
+        self.assertAlmostEqual(data["rows"][0]["total"], terms["OfiMax"]["total"] / 1000)
+        self.assertEqual(deal_hunter._pending["web-local"]["currency"], "ARS")
         self.assertEqual(len(data["rows"]), 5)
         self.assertEqual(len(data["unit_prices"]["items"]), 10)
         resma = data["unit_prices"]["items"][0]
         offers = {supplier["name"]: offer
                   for supplier, offer in zip(data["unit_prices"]["suppliers"], resma["offers"])}
         self.assertEqual(offers["Papelera Sur"]["quoted"], 4500)
-        self.assertEqual(offers["Papelera Sur"]["with_iva"], 5445)
-        self.assertEqual(offers["OfiMax"]["with_iva"], 5200)
+        self.assertEqual(offers["Papelera Sur"]["currency"], "ARS")
+        self.assertEqual(offers["Papelera Sur"]["with_iva"], 5.45)
+        self.assertEqual(offers["OfiMax"]["with_iva"], 5.2)
+
+    def test_manual_rate_in_both_directions_without_calling_provider(self):
+        for source, target, expected in (("USD", "ARS", 1500), ("ARS", "USD", 1 / 1500)):
+            with self.subTest(target=target), patch("deal_hunter._fetch_rate") as fx:
+                rates, notes = deal_hunter._fx_rates("dólar: 1500", {source}, target, 1)
+                self.assertEqual(rates[source], expected)
+                self.assertIn("cotización que indicaste", notes[0])
+                fx.assert_not_called()
 
     def test_the_documents_decide_the_vat_basis_over_the_model(self):
         """The published model answered iva_included=true for all five samples."""
@@ -170,6 +186,15 @@ class LiveComparisonTests(unittest.TestCase):
                     response = connection.getresponse()
                     self.assertEqual(response.status, 200)
                     response.read()
+                for invalid in ("EUR", ["USD"], "https://example.com"):
+                    connection.request(
+                        "POST", "/api-comparison",
+                        body=json.dumps({"text": "comparar", "comparison_currency": invalid}),
+                        headers={"Content-Type": "application/json"},
+                    )
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 400)
+                    response.read()
             finally:
                 connection.close()
                 server.shutdown()
@@ -177,7 +202,7 @@ class LiveComparisonTests(unittest.TestCase):
 
         self.assertEqual([call.kwargs["sender"] for call in standard.call_args_list],
                          ["web-" + "A" * 22, "web-local"])
-        live.assert_called_once_with("comparar", sender="web-" + "B" * 22, attachments=[])
+        live.assert_called_once_with("comparar", sender="web-" + "B" * 22, attachments=[], comparison_currency=None)
 
     def test_llamaparse_failure_does_not_submit_an_incomplete_comparison(self):
         with (

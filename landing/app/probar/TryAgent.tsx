@@ -6,14 +6,15 @@ import { clean, money, type Reply, Results } from "./Results";
 import { Upload } from "./Upload";
 
 type Mode = "standard" | "live" | "demo";
+type ComparisonCurrency = "" | "ARS" | "USD";
 
-async function ask(text: string, files: Attachment[] = [], mode: Mode = "standard"): Promise<Reply> {
+async function ask(text: string, files: Attachment[] = [], mode: Mode = "standard", currency: ComparisonCurrency = ""): Promise<Reply> {
   const response = await fetch(
     mode === "live" ? "/api/agent?mode=live" : "/api/agent",
     mode === "demo" ? undefined : {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, files }),
+      body: JSON.stringify({ text, files, comparison_currency: currency || undefined }),
     },
   ).catch(() => {
     throw new Error("No pude conectarme. Revisá tu internet y probá de nuevo.");
@@ -32,6 +33,7 @@ const Ghosts = ({ reading = false }: { reading?: boolean }) => (
 export function TryAgent() {
   const [files, setFiles] = useState<File[]>([]);
   const [need, setNeed] = useState("");
+  const [currency, setCurrency] = useState<ComparisonCurrency>("");
   const [rejected, setRejected] = useState("");
   const [over, setOver] = useState(false);
   const [reply, setReply] = useState<Reply | null>(null);
@@ -78,7 +80,7 @@ export function TryAgent() {
         throw new Error("Los archivos pesan demasiado juntos (máximo 2,8 MB). Sacá alguno o comprimí el PDF.");
       }
       const wanted = need.trim().replace(/^necesito\s+/i, "");
-      setReply(await ask(wanted ? `Necesito ${wanted}, comparame` : "", attached, mode));
+      setReply(await ask(wanted ? `Necesito ${wanted}, comparame` : "", attached, mode, currency));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -98,6 +100,7 @@ export function TryAgent() {
   function clear() {
     setFiles([]);
     setNeed("");
+    setCurrency("");
     setRejected("");
     setError("");
     setReply(null);
@@ -163,6 +166,26 @@ export function TryAgent() {
             />
           </label>
           <p className="hint" id="need-hint">Si indicás una cantidad, el agente la tiene en cuenta al comparar.</p>
+
+          <label className="comparison-currency">
+            Moneda de comparación
+            <select
+              value={currency}
+              disabled={busy !== ""}
+              aria-describedby="currency-hint"
+              onChange={(e) => {
+                const value = e.target.value;
+                setCurrency(value === "ARS" || value === "USD" ? value : "");
+              }}
+            >
+              <option value="">Automática (según los presupuestos)</option>
+              <option value="ARS">Pesos argentinos (ARS)</option>
+              <option value="USD">Dólares estadounidenses (USD)</option>
+            </select>
+          </label>
+          <p className="hint" id="currency-hint">
+            Para convertir, usamos la tasa de referencia de <a href="https://www.exchangerate-api.com">ExchangeRate-API</a>.
+          </p>
 
           <div className="actions">
             <button className="btn primary" type="submit" disabled={busy !== ""}>
