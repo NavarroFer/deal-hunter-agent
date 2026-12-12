@@ -1,0 +1,140 @@
+import { Check, FileSpreadsheet, FileText, Plus } from "lucide-react";
+import type { CSSProperties } from "react";
+import { ars, pts, quantity, quotes, weights } from "../../lib/data";
+import { Actions } from "./client";
+
+const [ofimax, papelera, norte] = quotes;
+
+export function HowItWorks() {
+  return (
+    <section id="como" className="block">
+      <h2>De tres mails sueltos a una orden enviada</h2>
+      <ol className="flow">
+        <li className="card step-paste">
+          <h3>Mandás los presupuestos</h3>
+          <p>Subís lo que te pasaron los proveedores: PDF o Excel. Entre 2 y 5, para una misma compra.</p>
+          <ul className="frag sent-files">
+            <li><FileText aria-hidden="true" /> presupuesto-papelera-sur.pdf</li>
+            <li><FileSpreadsheet aria-hidden="true" /> lista-ofimax.xlsx</li>
+            <li><FileText aria-hidden="true" /> cotizacion-norte.pdf</li>
+          </ul>
+        </li>
+        <li className="card step-level">
+          <h3>Los pone en la misma vara</h3>
+          <p>Una sola moneda y con IVA. Si un presupuesto no dice la tasa, usa 21%.</p>
+          <div className="frag">
+            <table>
+              <thead>
+                <tr><th>Proveedor</th><th className="num unit">Unitario</th><th>IVA</th><th className="num">Total con IVA</th></tr>
+              </thead>
+              <tbody>
+                {[papelera, ofimax, norte].map((q) => (
+                  <tr key={q.name}>
+                    <td>{q.name}</td>
+                    <td className="num unit">{ars(q.unit)}</td>
+                    <td>{q.iva === "incluido" ? "incluido" : <mark>se suma 21%</mark>}</td>
+                    <td className="num"><strong>{ars(q.total)}</strong></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </li>
+        <li className="card step-pick">
+          <h3>Elige y te explica por qué</h3>
+          <p>Ves los puntos de cada uno y qué le falta a cada presupuesto.</p>
+          <div className="frag verdict">
+            <p><strong>Conviene {ofimax.name}</strong><b>{pts(ofimax.score)}</b></p>
+            <p>Es el que entrega antes.</p>
+            <p className="warn">{norte.name} no dice hasta cuándo vale.</p>
+          </div>
+        </li>
+        <li className="card step-send">
+          <h3>Confirmás y sale la orden</h3>
+          <p>Respondés «confirmo», se envía por mail y recibís el ID de envío como constancia.</p>
+          <div className="frag chat">
+            <p className="me">confirmo</p>
+            <p className="agent"><Check aria-hidden="true" /> Enviada para {ofimax.name}. Número de orden e ID de envío.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+  );
+}
+
+export function Score() {
+  return (
+    <section id="puntaje" className="block">
+      <h2>El más barato puede salir tercero</h2>
+      <p className="intro">
+        Cada presupuesto suma hasta 100 puntos con la misma fórmula. {norte.name} cobra menos, pero tarda{" "}
+        {norte.days} días y pide la mitad por adelantado.
+      </p>
+      <div className="card score-card">
+        <ul className="stacks">
+          {quotes.map((q) => (
+            <li key={q.name}>
+              <span className="who">{q.name}<small>{ars(q.total)}</small></span>
+              <span
+                className="stack"
+                role="img"
+                aria-label={weights.map((w) => `${w.label}: ${pts(q.parts[w.key])} de ${w.max}`).join(", ")}
+              >
+                {weights.map((w) => (
+                  <i key={w.key} className={w.key} style={{ "--p": `${q.parts[w.key]}%` } as CSSProperties} />
+                ))}
+              </span>
+              <b>{pts(q.score)}</b>
+            </li>
+          ))}
+        </ul>
+        <dl className="legend">
+          {weights.map((w) => (
+            <div key={w.key}>
+              <dt><i className={w.key} aria-hidden="true" />{w.label} <span>hasta {w.max}</span></dt>
+              <dd>{w.rule}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+const faqs = [
+  ["¿Puede mandar una orden sin que yo quiera?",
+   "No. Primero te muestra la comparación y espera tu confirmación. Si no respondés, la orden pendiente vence a los 30 minutos."],
+  ["¿Le escribe a cualquier proveedor?",
+   "No. El agente solo envía a direcciones que autorizó quien lo administra, o a una casilla de prueba. Así nadie lo usa para mandar mails a terceros."],
+  ["¿Qué pasa si un presupuesto viene incompleto?",
+   "Te marca qué falta y lo tiene en cuenta en el puntaje. Si está vencido o no cubre la cantidad que pediste, no puede ganar."],
+  ["¿Y si me cotizan en dólares?",
+   "Pasa todo a una misma moneda. Podés indicarle la cotización del dólar; si no, usa una de referencia."],
+  ["¿Cuántas órdenes puedo mandar?", "Hasta 3 por hora y 20 por día por usuario."],
+];
+
+export function Faq() {
+  return (
+    <section id="preguntas" className="block faq">
+      <h2>Antes de confiarle una compra</h2>
+      <div className="card">
+        {faqs.map(([q, a]) => (
+          <details key={q}>
+            <summary>{q}<Plus aria-hidden="true" /></summary>
+            <p>{a}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function Close() {
+  return (
+    <section className="close">
+      <h2>Probalo con tu próxima compra</h2>
+      <p>Subí los presupuestos de tu compra, o cargá los de ejemplo, y mirá quién gana.</p>
+      <Actions />
+    </section>
+  );
+}

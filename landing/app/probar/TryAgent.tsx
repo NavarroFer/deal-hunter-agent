@@ -1,7 +1,9 @@
 "use client";
 
-import { type CSSProperties, type FormEvent, useRef, useState } from "react";
+import { type CSSProperties, type DragEvent, type FormEvent, useRef, useState } from "react";
 import { ars, weights } from "../../lib/data";
+import { attach, type Attachment, exampleFiles, MAX_DATA, MAX_FILES, rejection } from "./files";
+import { Upload } from "./Upload";
 
 type Row = {
   supplier: string;
@@ -24,32 +26,6 @@ type Ranking = {
 };
 
 type Reply = { text: string; status: string; data?: Ranking };
-type Attachment = { name: string; mime: string; data: string };
-
-const example = `Necesito 200 resmas A4, comparame estas 3 cotizaciones
-
-Proveedor: Papelera Sur
-Ítem: Resma A4 75g | 200 | $4.500
-IVA: no incluido
-Entrega: 3 días
-Pago: 30 días
-Validez: 31/01/2027
-Email: ventas@papelerasur.example
-
-Proveedor: OfiMax
-Ítem: Resma A4 75g | 200 | $5.200
-IVA: incluido
-Entrega: 2 días
-Pago: contado
-Validez: 31/01/2027
-Email: ventas@ofimax.example
-
-Proveedor: Distribuidora Norte
-Ítem: Resma A4 75g | 200 | $4.900
-IVA: incluido
-Entrega: 7 días
-Pago: 50% anticipo
-Email: ventas@norte.example`;
 
 const clean = (text: string) => text.replace(/^### .*\n+/, "").replace(/[`*_]{1,2}(?=\S)|(?<=\S)[`*_]{1,2}/g, "");
 const money = (n: number, currency: string) =>
@@ -66,45 +42,78 @@ async function ask(text: string, files: Attachment[] = []): Promise<Reply> {
   return result;
 }
 
-function read(file: File): Promise<Attachment> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    const byName = { pdf: "application/pdf", csv: "text/csv" }[file.name.split(".").pop()!.toLowerCase()];
-    reader.onload = () =>
-      resolve({ name: file.name, mime: byName || "text/plain", data: String(reader.result).split(",")[1] });
-    reader.onerror = () => reject(new Error(`No pude leer ${file.name}.`));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function TryAgent() {
-  const [text, setText] = useState(example);
+  const [files, setFiles] = useState<File[]>([]);
+  const [need, setNeed] = useState("");
+  const [text, setText] = useState("");
+  const [rejected, setRejected] = useState("");
+  const [over, setOver] = useState(false);
   const [reply, setReply] = useState<Reply | null>(null);
   const [answer, setAnswer] = useState<Reply | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"" | "compare" | "answer">("");
-  const [names, setNames] = useState("");
   const [simulated, setSimulated] = useState(false);
-  const files = useRef<HTMLInputElement>(null);
   const result = useRef<HTMLElement>(null);
+
+  function add(added: File[]) {
+    const problems = added.map(rejection).filter(Boolean);
+    const next = [...files, ...added.filter((file) => !rejection(file))];
+    if (next.length > MAX_FILES) problems.push(`Comparo hasta ${MAX_FILES} archivos a la vez.`);
+    setFiles(next.slice(0, MAX_FILES));
+    setRejected(problems.join(" "));
+  }
+
+  function drop(event: DragEvent) {
+    event.preventDefault();
+    setOver(false);
+    add([...event.dataTransfer.files]);
+  }
+
+  async function loadExample() {
+    try {
+      setFiles(await exampleFiles());
+      setNeed("200 resmas A4");
+      setRejected("");
+    } catch (e) {
+      setRejected((e as Error).message);
+    }
+  }
 
   async function compare(event: FormEvent) {
     event.preventDefault();
-    setBusy("compare");
     setReply(null);
     setAnswer(null);
     setSimulated(false);
-    setError("");
-    // On a phone the result sits below the form, off screen.
-    if (window.matchMedia("(max-width: 62rem)").matches) result.current?.scrollIntoView();
+    const empty = !files.length && !text.trim();
+    setError(empty ? "Subí los presupuestos para compararlos." : "");
+    if (empty) return showResult();
+    setBusy("compare");
+    showResult();
     try {
-      const attached = await Promise.all([...(files.current?.files ?? [])].slice(0, 5).map(read));
-      setReply(await ask(text, attached));
+      const attached = await Promise.all(files.map(attach));
+      if (attached.reduce((total, file) => total + file.data.length, 0) > MAX_DATA) {
+        throw new Error("Los archivos pesan demasiado juntos (máximo 2,8 MB). Sacá alguno o comprimí el PDF.");
+      }
+      const wanted = need.trim().replace(/^necesito\s+/i, "");
+      setReply(await ask([wanted && `Necesito ${wanted}, comparame`, text.trim()].filter(Boolean).join("\n\n"), attached));
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy("");
     }
+  }
+
+  // The result sits below the form; bring it into view once it has rendered.
+  function showResult() {
+    requestAnimationFrame(() => result.current?.scrollIntoView({ block: "start" }));
+  }
+
+  function clear() {
+    setFiles([]);
+    setNeed("");
+    setText("");
+    setRejected("");
+    setError("");
   }
 
   async function respond(word: "confirmo" | "cancelar") {
@@ -124,39 +133,45 @@ export function TryAgent() {
 
   return (
     <div className="try-grid">
-      <form className="panel" onSubmit={compare} aria-busy={busy !== ""}>
-        <label htmlFor="quotes">Tu compra y de 2 a 5 presupuestos</label>
-        <textarea id="quotes" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
-        <div className="attach">
-          <input
-            id="files"
-            className="sr-only"
-            ref={files}
-            type="file"
-            multiple
-            accept=".txt,.csv,.md,.pdf"
-            onChange={(e) => setNames([...(e.target.files ?? [])].map((f) => f.name).join(", "))}
-          />
-          <label htmlFor="files" className="btn secondary small">Adjuntar archivos</label>
-          <span className="hint">{names || "Texto, CSV o PDF"}</span>
-        </div>
-        <p className="hint">Lo que pegues se envía al agente para compararlo.</p>
+      <form
+        className={over ? "panel over" : "panel"}
+        onSubmit={compare}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(false)}
+        onDrop={drop}
+        aria-busy={busy !== ""}
+      >
+        <Upload
+          files={files}
+          onAdd={add}
+          onRemove={(index) => {
+            setFiles(files.filter((_, i) => i !== index));
+            setRejected("");
+          }}
+          onExample={loadExample}
+        />
+        {rejected && <p className="note bad" role="alert">{rejected}</p>}
+
+        <label className="need">
+          Qué necesitás comprar (opcional)
+          <input value={need} maxLength={120} placeholder="200 resmas A4" onChange={(e) => setNeed(e.target.value)} />
+        </label>
+
+        <details className="paste">
+          <summary>Prefiero pegar el texto</summary>
+          <label htmlFor="quotes">De 2 a 5 presupuestos</label>
+          <textarea id="quotes" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
+        </details>
+
         <div className="actions">
           <button className="btn primary" type="submit" disabled={busy !== ""}>
             {busy === "compare" ? "Comparando…" : "Comparar presupuestos"}
           </button>
-          <button
-            className="btn secondary"
-            type="button"
-            onClick={() => {
-              setText("");
-              if (files.current) files.current.value = "";
-              setNames("");
-              document.getElementById("quotes")?.focus();
-            }}
-          >
-            Vaciar
-          </button>
+          <button className="btn secondary" type="button" onClick={clear}>Vaciar</button>
+          <p className="hint">Lo que subas se envía al agente para compararlo.</p>
         </div>
       </form>
 
@@ -164,13 +179,14 @@ export function TryAgent() {
         {busy === "compare" ? (
           <>
             <h2>Comparando…</h2>
+            <p className="hint">Los archivos pueden tardar unos segundos en leerse.</p>
             <div className="scanning" aria-hidden="true"><i /><i /><i /></div>
           </>
         ) : !reply ? (
           <>
-            <h2>{error ? "No salió la comparación" : "Todavía no hay comparación"}</h2>
+            <h2>{error ? "No salió la comparación" : "Acá aparece quién conviene"}</h2>
             <p className={error ? "note bad" : "hint"}>
-              {error || "Dejé tres presupuestos de ejemplo cargados. Tocá «Comparar presupuestos»."}
+              {error || "Subí los presupuestos y tocá «Comparar presupuestos»."}
             </p>
           </>
         ) : !data ? (

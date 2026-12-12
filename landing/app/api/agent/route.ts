@@ -6,7 +6,8 @@ const AGENT = process.env.AGENT_API_URL || "https://deal-hunter-agent.vercel.app
 const COOKIE = "dh_session";
 const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 
-export const maxDuration = 30;
+// Reading PDFs can take a while.
+export const maxDuration = 60;
 
 const fail = (status: number, error: string) => NextResponse.json({ error }, { status });
 
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest) {
       headers: { "Content-Type": "application/json", Cookie: `${COOKIE}=${session}` },
       body,
       cache: "no-store",
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(55_000),
     });
     status = upstream.status;
     text = await upstream.text();

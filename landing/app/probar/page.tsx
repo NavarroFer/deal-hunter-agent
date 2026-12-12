@@ -9,7 +9,7 @@ export default function Page() {
     <>
       <header className="top">
         <Link className="brand" href="/">Deal Hunter</Link>
-        <Link href="/">Volver al inicio</Link>
+        <Link className="back" href="/">Volver al inicio</Link>
       </header>
       <main className="try">
         <h1>Probalo con tus presupuestos</h1>
