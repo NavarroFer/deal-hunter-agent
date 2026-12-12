@@ -79,6 +79,7 @@ python3 agent.py
 ```
 
 What is wired out of the box:
+- Agentverse listing: name Deal Hunter, handle `@deal-hunter`, a short description and a user README, published when the mailbox connects.
 - A 15-second reply timeout by default, with a clean fallback message.
 - Nebius Token Factory primary backend with automatic OpenAI (`OPENAI_API_KEY`) fallback.
 - Bounded per-sender multi-turn memory for ASI:One follow-ups.

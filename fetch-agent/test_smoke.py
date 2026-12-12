@@ -262,6 +262,47 @@ class SendTests(_Base):
         keys = {call["headers"]["Idempotency-Key"] for call in self.mock.paths("/emails")}
         self.assertEqual(len(keys), 1)
 
+    def test_outcome_log_records_status_without_private_data(self) -> None:
+        self.allow_sending()
+        sender = "agent1qbuyer"
+        with self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            self.ask(REQUEST, sender=sender)
+        self.assertIn("Request finished status=awaiting_confirmation", "\n".join(logs.output))
+
+        with self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            reply = self.ask("confirmo", sender=sender)
+        sent = "\n".join(logs.output)
+        self.assertIn("Request finished status=sent", sent)
+        self.assertIn("email_123", reply)
+        for private in ("re_test_key", "ventas@ofimax.example", sender, "email_123"):
+            self.assertNotIn(private, sent)
+
+        self.ask(REQUEST, sender=sender)
+        self.mock.resend_status = 403
+        with self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            failed = self.ask("confirmo", sender=sender)
+        http_failed = "\n".join(logs.output)
+        self.assertIn("HTTP 403", failed)
+        self.assertIn("Request finished status=send_failed http=403", http_failed)
+        self.assertNotIn("onboarding@resend.dev", http_failed)
+        self.mock.resend_status = 200
+
+        with patch("urllib.request.urlopen", side_effect=TimeoutError("owner@inbox.example re_test_key")), \
+                self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            retried = self.ask("confirmo", sender=sender)
+        timed_out = "\n".join(logs.output)
+        self.assertIn("TimeoutError", retried)
+        self.assertIn("Request finished status=send_failed error=TimeoutError", timed_out)
+        self.assertNotIn("owner@inbox.example", timed_out)
+        self.assertNotIn("re_test_key", timed_out)
+
+        other = "agent1qother"
+        with self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            missing = self.ask("confirmo", sender=other)
+        self.assertIn("No hay ninguna orden pendiente", missing)
+        self.assertIn("Request finished status=nothing_pending", "\n".join(logs.output))
+        self.assertNotIn(other, "\n".join(logs.output))
+
     def test_send_limit_per_sender(self) -> None:
         self.allow_sending()
         for _ in range(3):
@@ -316,6 +357,30 @@ class AgentTests(_Base):
         self.assertIn("Deal Hunter Agent", reply)
         self.assertIn("status: fallback_timeout", reply)
 
+    def test_timeout_and_unexpected_errors_log_only_the_type(self) -> None:
+        async def slow_worker(_prompt: str) -> dict:
+            await asyncio.sleep(2.0)
+            return {"text": "too late"}
+
+        with self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            self.ask("Slow request", sla_seconds=0.15, worker=slow_worker)
+        self.assertIn("Request finished status=fallback_timeout error=TimeoutError", "\n".join(logs.output))
+
+        async def boom(_prompt: str) -> dict:
+            raise RuntimeError("owner@inbox.example re_live_key")
+
+        with self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            reply = self.ask("hola", worker=boom)
+        text = "\n".join(logs.output)
+        self.assertIn("Request finished status=fallback_error error=RuntimeError", text)
+        self.assertIn("RuntimeError", reply)
+        self.assertNotIn("owner@inbox.example", text)
+        self.assertNotIn("re_live_key", text)
+
+        with self.assertLogs("shipmas.fetch_agent", level="INFO") as logs:
+            agent.log_request_outcome({"status": "send_failed", "failure": "owner@inbox.example"})
+        self.assertEqual(logs.output, ["INFO:shipmas.fetch_agent:Request finished status=send_failed"])
+
     def test_telemetry_never_raises_on_network_failure(self) -> None:
         with patch.dict(os.environ, {"MS_PROJECT_ID": "p", "MS_INGEST_KEY": "k"}), \
                 patch("urllib.request.urlopen", side_effect=OSError("unreachable")) as request:
@@ -328,6 +393,67 @@ class AgentTests(_Base):
                 redirect_stdout(output):
             agent.main()
         self.assertIn("Deal Hunter Agent", output.getvalue())
+
+
+class AgentverseProfileTests(unittest.TestCase):
+    def _env(self, **overrides: str) -> dict[str, str]:
+        base = {
+            "AGENT_NAME": "",
+            "NEXT_PUBLIC_FETCH_HANDLE": "",
+            "AGENT_MAILBOX": "true",
+            "AGENT_SEED": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        }
+        base.update(overrides)
+        return base
+
+    def test_default_profile_is_deal_hunter(self) -> None:
+        with patch.dict(os.environ, self._env(), clear=False):
+            profile = agent.public_profile()
+        self.assertEqual(profile["name"], "Deal Hunter")
+        self.assertEqual(profile["handle"], "deal-hunter")
+        self.assertLessEqual(len(profile["description"]), 300)
+        self.assertIn("presupuestos", profile["description"])
+        self.assertIn("orden de compra", profile["description"])
+        readme = profile["readme"]
+        self.assertIn("confirmo", readme)
+        self.assertIn("cancelar", readme)
+        self.assertIn("supplier quotes", readme)
+        self.assertIn("precio 50", readme)
+        self.assertTrue(profile["readme_path"].endswith("agentverse_readme.md"))
+        self.assertTrue(Path(profile["readme_path"]).is_absolute())
+
+    def test_env_overrides_name_and_handle(self) -> None:
+        with patch.dict(os.environ, self._env(AGENT_NAME="Compras Sur", NEXT_PUBLIC_FETCH_HANDLE="@Compras-Sur")):
+            profile = agent.public_profile()
+        self.assertEqual((profile["name"], profile["handle"]), ("Compras Sur", "compras-sur"))
+
+    def test_placeholder_handle_falls_back(self) -> None:
+        with patch.dict(os.environ, self._env(NEXT_PUBLIC_FETCH_HANDLE="your-agent-handle")):
+            self.assertEqual(agent.public_profile()["handle"], "deal-hunter")
+
+    def test_rejects_a_name_or_handle_agentverse_would_drop(self) -> None:
+        with patch.dict(os.environ, self._env(AGENT_NAME="x" * 33)):
+            with self.assertRaises(ValueError):
+                agent.public_profile()
+        with patch.dict(os.environ, self._env(NEXT_PUBLIC_FETCH_HANDLE="deal hunter")):
+            with self.assertRaises(ValueError):
+                agent.public_profile()
+
+    def test_create_uagent_publishes_the_profile(self) -> None:
+        fake = unittest.mock.MagicMock()
+        with patch.dict(os.environ, self._env(), clear=False), \
+                patch("uagents.Agent", return_value=fake) as ctor:
+            created = agent.create_uagent()
+        self.assertIs(created, fake)
+        kwargs = ctor.call_args.kwargs
+        self.assertEqual(kwargs["name"], "Deal Hunter")
+        self.assertEqual(kwargs["handle"], "deal-hunter")
+        self.assertTrue(kwargs["mailbox"])
+        self.assertTrue(kwargs["publish_agent_details"])
+        self.assertIn("orden de compra", kwargs["description"])
+        self.assertTrue(kwargs["readme_path"].endswith("agentverse_readme.md"))
+        fake.include.assert_called_once()
+        self.assertTrue(fake.include.call_args.kwargs["publish_manifest"])
 
 
 if __name__ == "__main__":

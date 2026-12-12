@@ -44,7 +44,7 @@ En GitHub (Settings > Secrets and variables > Actions) necesita:
 
 1. La web abre y `/probar` compara los tres ejemplos (ganador esperado: OfiMax).
 2. La Action «Deploy del agente a Luxor» terminó en verde.
-3. El agente responde en ASI:One en menos de 15 segundos.
+3. El agente responde en ASI:One en menos de 15 segundos. La confirmación hay que mandarla al agente («Chat with Agent» o el @handle). «To: ASI:One» puede contestar sin llamarlo, y en ese caso no sale el mail.
 
 ## Volver atrás
 

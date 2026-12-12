@@ -75,7 +75,7 @@ Los valores van en `.env` (ignorado por git). Las del agente se leen en `fetch-a
 | Variable | Para qué |
 | --- | --- |
 | `AGENT_SEED` | Obligatoria para `agent.py`: define la dirección del agente |
-| `AGENT_NAME`, `AGENT_PORT`, `AGENT_MAILBOX` | Nombre, puerto (8001) y mailbox de Agentverse |
+| `AGENT_NAME`, `AGENT_PORT`, `AGENT_MAILBOX` | Nombre público (por defecto Deal Hunter, hasta 32 caracteres), puerto (8001) y mailbox. Con el mailbox prendido, al conectar en el inspector se publican la descripción y el README de `fetch-agent/agentverse_readme.md` |
 | `AGENT_SLA_SECONDS` | Tope de respuesta del chat (15) |
 | `ALLOW_DEV_SEED` | `true` permite arrancar con el seed de desarrollo |
 | `RESEND_API_KEY` | Necesaria para enviar la orden |
@@ -90,7 +90,7 @@ Los valores van en `.env` (ignorado por git). Las del agente se leen en `fetch-a
 | `LLM_TIMEOUT_SECONDS` | Tope de la llamada al modelo (12) |
 | `MS_PROJECT_ID`, `MS_INGEST_KEY` | Telemetría de Merry Shipmas |
 | `MS_USERS_ENDPOINT`, `MS_TELEMETRY_DEBUG` | Ajustes de la telemetría |
-| `NEXT_PUBLIC_FETCH_HANDLE` | Handle que muestra `register_stub.py` |
+| `NEXT_PUBLIC_FETCH_HANDLE` | @handle público (por defecto `deal-hunter`). Minúsculas, números y guiones, hasta 40 caracteres. Vacío o `your-agent-handle` usa el de defecto |
 
 De la landing:
 

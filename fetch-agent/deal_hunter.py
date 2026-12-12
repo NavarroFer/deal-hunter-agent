@@ -89,6 +89,15 @@ def _result(body: str, status: str, model: str = "reglas locales") -> dict[str, 
     return {"text": f"{TITLE}\n\n{body}", "status": status, "model": model}
 
 
+def _failure_code(exc: purchase_order.SendError) -> str | None:
+    """HTTP code or exception type. Safe to log; never the SendError text."""
+    if isinstance(exc.http_status, int) and 100 <= exc.http_status <= 599:
+        return f"http:{exc.http_status}"
+    if isinstance(exc.error_type, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,40}", exc.error_type):
+        return exc.error_type
+    return None
+
+
 def _help(problem: str = "") -> dict[str, Any]:
     intro = f"{problem}\n\n" if problem else ""
     return _result(
@@ -418,7 +427,11 @@ def _confirm(sender: str, deadline: float) -> dict[str, Any]:
     except purchase_order.SendError as exc:
         with _lock:
             _pending.setdefault(sender, order)
-        return _result(f"Orden {order['number']} preparada para {quote.supplier}.\n\n{exc}", "send_failed")
+        result = _result(f"Orden {order['number']} preparada para {quote.supplier}.\n\n{exc}", "send_failed")
+        code = _failure_code(exc)
+        if code:
+            result["failure"] = code
+        return result
 
     proof = f"Orden {order['number']}. ID de envío de Resend: `{email_id}`"
     with _lock:

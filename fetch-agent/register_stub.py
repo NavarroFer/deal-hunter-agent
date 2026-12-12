@@ -16,15 +16,14 @@ try:
 except ImportError:
     pass
 
-from agent import is_placeholder_seed
+from agent import is_placeholder_seed, mailbox_enabled, public_profile
 from llm_client import resolve_llm_config
 
 
-def get_agent_address() -> str:
+def get_agent_address(name: str) -> str:
     seed = os.getenv("AGENT_SEED", "").strip()
     if is_placeholder_seed(seed):
         return "(set a unique AGENT_SEED in .env first)"
-    name = os.getenv("AGENT_NAME", "shipmas-specialist")
     try:
         from uagents import Agent
 
@@ -36,8 +35,14 @@ def get_agent_address() -> str:
 
 def main() -> None:
     seed = os.getenv("AGENT_SEED", "").strip()
-    handle = os.getenv("NEXT_PUBLIC_FETCH_HANDLE", "").strip().lstrip("@")
-    address = get_agent_address()
+    try:
+        profile = public_profile()
+        profile_error = ""
+    except ValueError as exc:
+        profile = None
+        profile_error = str(exc)
+    name = profile["name"] if profile else os.getenv("AGENT_NAME", "").strip() or "Deal Hunter"
+    address = get_agent_address(name)
     project_id = os.getenv("MS_PROJECT_ID", "").strip()
     ingest_key = os.getenv("MS_INGEST_KEY", "").strip()
     llm_cfg = resolve_llm_config()
@@ -49,12 +54,17 @@ def main() -> None:
     )
 
     print("=== Fetch.ai Registration Card ===")
-    print(f"Agent name:         {os.getenv('AGENT_NAME', 'shipmas-specialist')}")
+    print(f"Agent name:         {name}")
     print(f"Agentverse address: {address}")
     print(f"Public profile URL: {profile_url}")
-    if handle and handle != "your-agent-handle":
-        print(f"ASI:One handle:     @{handle} (claim on Agentverse first)")
-        print(f"Direct ASI:One URL: https://asi1.ai/ai/{quote(handle, safe='')}")
+    if profile:
+        print(f"ASI:One handle:     @{profile['handle']}")
+        print(f"Direct ASI:One URL: https://asi1.ai/ai/{quote(profile['handle'], safe='')}")
+        print(f"Description:        {profile['description']}")
+        print(f"README:             {profile['readme_path']}")
+    else:
+        print(f"Profile:            {profile_error}")
+    print(f"Mailbox:            {'on' if mailbox_enabled() else 'OFF (set AGENT_MAILBOX=true)'}")
     print(
         f"LLM provider/model: {llm_cfg['provider']} | "
         f"{llm_cfg['model_id'] or 'MISSING (set NEBIUS_API_KEY + NEBIUS_MODEL_ID, or OPENAI_API_KEY)'}"
@@ -69,7 +79,7 @@ def main() -> None:
         print("")
     print("Next steps (3 minutes):")
     print("1. Run `python3 agent.py` and open the Agent Inspector URL printed in your terminal.")
-    print("2. Click Connect -> Mailbox in Agentverse, then fill in your Agentverse profile README/description so ASI:One indexes it.")
+    print("2. Click Connect -> Mailbox. That connection publishes the name, @handle, description and README.")
     print("3. Test your agent via the Inspector or https://asi1.ai (verify a <15s reply).")
     print("4. Paste your Agentverse Public profile URL into https://app.merryshipmas.com/ms/build.")
     print("5. Click 'Connect your app' on /ms/build and copy MS_PROJECT_ID + MS_INGEST_KEY into .env.")
