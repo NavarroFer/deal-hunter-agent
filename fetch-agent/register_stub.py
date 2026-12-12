@@ -41,7 +41,7 @@ def main() -> None:
     except ValueError as exc:
         profile = None
         profile_error = str(exc)
-    name = profile["name"] if profile else os.getenv("AGENT_NAME", "").strip() or "Deal Hunter"
+    name = profile["name"] if profile else os.getenv("AGENT_NAME", "").strip() or "deal-hunter"
     address = get_agent_address(name)
     project_id = os.getenv("MS_PROJECT_ID", "").strip()
     ingest_key = os.getenv("MS_INGEST_KEY", "").strip()
