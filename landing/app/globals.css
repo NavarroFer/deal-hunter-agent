@@ -155,9 +155,8 @@ footer :focus-visible { outline-color: #fff; }
 .try-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin-top: 2rem; }
 .panel { background: var(--surface); border: var(--rule); border-radius: var(--radius-lg); box-shadow: var(--shadow); padding: clamp(1rem, 2.5vw, 2rem); }
 .panel label { display: block; font-weight: 700; font-size: .85rem; }
-.panel input:not([type="file"]), .panel textarea { display: block; width: 100%; margin-top: .3rem; padding: .55rem .7rem; font: 500 1rem/1.4 var(--f-manrope), system-ui, sans-serif; color: var(--ink); background: var(--surface); border: 1px solid #c7c7cc; border-radius: 10px; caret-color: var(--accent); }
+.panel input:not([type="file"]) { display: block; width: 100%; margin-top: .3rem; padding: .55rem .7rem; font: 500 1rem/1.4 var(--f-manrope), system-ui, sans-serif; color: var(--ink); background: var(--surface); border: 1px solid #c7c7cc; border-radius: 10px; caret-color: var(--accent); }
 .panel input::placeholder { color: #6b6b73; font-weight: 500; }
-.panel textarea { min-height: 16rem; resize: vertical; font: .9rem/1.6 ui-monospace, Menlo, monospace; }
 .drop { display: grid; justify-items: center; gap: .35rem; padding: clamp(1.75rem, 4vw, 3rem) 1rem; text-align: center; background: var(--soft); border: 2px dashed #c7c7cc; border-radius: var(--radius); transition: border-color .2s, background-color .2s; }
 .drop > svg { width: 2.25rem; height: 2.25rem; color: var(--accent); margin-bottom: .4rem; }
 .drop strong { font-size: 1.15rem; }
@@ -173,9 +172,6 @@ footer :focus-visible { outline-color: #fff; }
 .icon-btn:hover { color: var(--bad); border-color: var(--bad); }
 .icon-btn svg { width: 1.1rem; height: 1.1rem; }
 .panel label.need { margin-top: 1.5rem; max-width: 28rem; }
-.paste { margin-top: 1.25rem; }
-.paste summary { cursor: pointer; font-weight: 700; font-size: .95rem; padding: .4rem 0; }
-.paste label { margin-top: .75rem; }
 .result { scroll-margin-top: 1rem; }
 .result h2 { font-size: clamp(1.75rem, 3vw, 2.5rem); margin-bottom: .5rem; }
 .result h3 { margin: 1.75rem 0 .5rem; }
