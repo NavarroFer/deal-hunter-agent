@@ -17,6 +17,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from pypdf import PdfReader
+
 import agent
 import deal_hunter
 import fetch_users_ping
@@ -215,10 +217,19 @@ class SendTests(_Base):
         self.assertEqual(call["headers"]["Authorization"], "Bearer re_test_key")
         self.assertTrue(call["headers"]["Idempotency-Key"].startswith(f"OC-{date.today():%Y%m%d}-"))
         self.assertEqual(call["body"]["to"], ["ventas@ofimax.example"])
-        page = base64.b64decode(call["body"]["attachments"][0]["content"]).decode()
-        self.assertEqual(page, call["body"]["html"])
-        for expected in ("OfiMax", "Resma A4 75g", "ARS 1.040.000,00", "Comprador no informado"):
-            self.assertIn(expected, page)
+        html_page = call["body"]["html"]
+        attachment = call["body"]["attachments"][0]
+        self.assertTrue(attachment["filename"].endswith(".pdf"))
+        self.assertEqual(attachment["content_type"], "application/pdf")
+        pdf = base64.b64decode(attachment["content"])
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf)).pages)
+        self.assertIn("#ff5a1f", html_page)
+        self.assertIn("Deal Hunter", html_page)
+        self.assertNotIn("<script>", html_page)
+        for expected in ("OfiMax", "Resma A4 75g", "ARS 1.040.000,00", "Comprador no informado", "Deal Hunter"):
+            self.assertIn(expected, html_page)
+            self.assertIn(expected, text)
         self.assertIn("ya se envió", self.ask("confirmo"))
         self.assertEqual(len(self.mock.paths("/emails")), 1)
 
