@@ -11,7 +11,7 @@ Actualizá este archivo cuando cambie algo de acá.
 - Presupuestos en texto libre y PDF en la versión publicada, leídos con OpenAI (`gpt-4o-mini`). Probado con texto y con dos PDF inventados.
 - Deploy automático a Luxor al mergear a `main`. La comparación llega al agente de chat. Un «confirmo» dirigido a ASI:One, y no al agente, no llega: ver límites.
 - El chat deja en el log cómo terminó cada pedido: `Request finished status=sent` (o `send_failed`, `nothing_pending`, etc.). Si el envío falla, agrega `http=403` o `error=TimeoutError`. No escribe direcciones, claves, el remitente ni el cuerpo de Resend.
-- El perfil de Agentverse sale del código: nombre **Deal Hunter**, @**deal-hunter**, descripción y README de usuarios (`fetch-agent/agentverse_readme.md`). Se publican al hacer Connect → Mailbox en el inspector. Si el mailbox ya estaba conectado, hay que conectarlo de nuevo para que Agentverse reciba el texto nuevo.
+- El perfil de Agentverse sale del código: nombre **deal-hunter**, @**deal-hunter**, descripción y README de usuarios (`fetch-agent/agentverse_readme.md`). Se publican al hacer Connect → Mailbox en el inspector. Si el mailbox ya estaba conectado, hay que conectarlo de nuevo para que Agentverse reciba el texto nuevo.
 
 ## Comparación en vivo
 
