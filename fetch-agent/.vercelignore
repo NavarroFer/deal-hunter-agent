@@ -1,12 +1,7 @@
-# Upload only what the web app needs. Everything else, .env included, stays local.
-/*
-!/api
-!/vercel.json
-!/web.py
-!/web.html
-!/deal_hunter.py
-!/purchase_order.py
-!/quote_sources.py
-!/quotes.py
-!/llm_client.py
-api/__pycache__
+# Keep local secrets and clutter out of the upload. Only exclusions here: on Git
+# builds Vercel applies this file to the whole repository, so an "ignore
+# everything, then re-include" list deletes the source.
+.env
+.env.*
+.venv
+__pycache__
