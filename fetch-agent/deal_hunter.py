@@ -206,7 +206,7 @@ def _extract(blocks: list[str], text: str, deadline: float) -> tuple[list[q.Quot
             reply = complete_sync(text[:12_000], system_prompt=_SYSTEM_PROMPT,
                                   timeout_seconds=timeout, max_tokens=4000,
                                   json_output=cfg.get("provider") == "openai")
-            found = q.quotes_from_model(reply["text"], text)
+            found = q.quotes_from_model(reply["text"], text, blocks)
             if len(found) >= 2:
                 return found, str(reply["model"]), ""
             problem = "el modelo no encontró 2 presupuestos"
@@ -358,7 +358,9 @@ def run_live(text: str, *, sender: str, attachments: list[tuple[str, str, bytes]
             full_text, system_prompt=_LIVE_SYSTEM_PROMPT, timeout_seconds=90.0,
             max_tokens=8000, openai_only=True, json_output=True,
         )
-        found = q.quotes_from_model(reply["text"], full_text)
+        found = q.quotes_from_model(
+            reply["text"], full_text, [content for content, _ in documents] + inline,
+        )
         if len(found) < 2 or (expected >= 2 and len(found) != expected):
             raise ValueError(f"OpenAI identificó {len(found)} presupuestos. Revisá que cada archivo corresponda a un proveedor.")
     except OSError:

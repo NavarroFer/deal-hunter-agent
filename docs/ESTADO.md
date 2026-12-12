@@ -18,6 +18,8 @@ Actualizá este archivo cuando cambie algo de acá.
 - Si ya hay una orden pendiente y el mensaje no trae presupuestos nuevos, el agente repite el ganador y vuelve a pedir «confirmo» o «cancelar». La orden no se borra.
 - Los archivos y los links de un mismo pedido se leen a la vez. La cotización de moneda se guarda 10 minutos y, si hay más de una, se piden juntas. Si el turno ya no tiene un segundo, no se llama al modelo.
 
+- Si el presupuesto dice que sus precios son con o sin IVA, lo decide el código leyendo el documento, no el modelo. Antes, con los cinco de ejemplo, ganaba Papelera Sur con su total sin IVA.
+
 ## Comparación en vivo
 
 Ya está en `main`; falta probarla en la versión publicada.

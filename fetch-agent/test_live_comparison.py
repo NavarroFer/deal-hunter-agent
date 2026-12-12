@@ -107,6 +107,45 @@ class LiveComparisonTests(unittest.TestCase):
         self.assertEqual(offers["Papelera Sur"]["with_iva"], 5445)
         self.assertEqual(offers["OfiMax"]["with_iva"], 5200)
 
+    def test_the_documents_decide_the_vat_basis_over_the_model(self):
+        """The published model answered iva_included=true for all five samples."""
+        demo = json.loads((Path(__file__).parent / "examples" / "comparacion-demo.json").read_text(encoding="utf-8"))["data"]
+        matrix = demo["unit_prices"]
+        terms = {row["supplier"]: row for row in demo["rows"]}
+        model_quotes = [
+            {
+                "supplier": supplier["name"], "currency": "ARS", "iva_included": True, "iva_rate": 21,
+                "delivery_days": terms[supplier["name"]]["delivery_days"],
+                "payment_terms": terms[supplier["name"]]["payment"],
+                # It also took the grand total with VAT from the quote with net prices.
+                "total": "2.092.416,70" if supplier["name"] == "Insumos Atlántico" else None,
+                "items": [
+                    {"description": item["description"], "quantity": item["quantity"],
+                     "unit_price": item["offers"][index]["quoted"]}
+                    for item in matrix["items"]
+                ],
+            }
+            for index, supplier in enumerate(matrix["suppliers"])
+        ]
+        files = [(name, "text/csv", (_DOCS / name).read_bytes()) for name in _FILES[:3]]
+        files += [(name, "application/pdf", (_DOCS / name).read_bytes()) for name in _FILES[3:]]
+        reply = {"text": json.dumps({"quotes": model_quotes}), "model": "modelo-de-prueba"}
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "test-openai-key"}, clear=True),
+            patch("deal_hunter.parse_uploaded_pdf", side_effect=lambda name, data: (
+                _DOCS / "markdown" / Path(name).with_suffix(".md")).read_text(encoding="utf-8")),
+            patch("deal_hunter.complete_sync", return_value=reply),
+        ):
+            result = deal_hunter.run_live("", sender="test-live-vat", attachments=files)
+
+        data = result["data"]
+        included = {s["name"]: s["iva_included"] for s in data["unit_prices"]["suppliers"]}
+        self.assertEqual(included, {s["name"]: s["iva_included"] for s in matrix["suppliers"]})
+        totals = {row["supplier"]: round(row["total"], 2) for row in data["rows"]}
+        self.assertEqual(totals, {row["supplier"]: round(row["total"], 2) for row in demo["rows"]})
+        self.assertEqual(data["winner"], "OfiMax")
+        self.assertFalse([p for row in data["rows"] for p in row["problems"] if "no coincide" in p])
+
     def test_web_handler_preserves_the_proxy_session_in_both_modes(self):
         tests = [
             ("/message", "A" * 22),

@@ -644,5 +644,26 @@ class AgentverseProfileTests(unittest.TestCase):
         self.assertTrue(fake.include.call_args.kwargs["publish_manifest"])
 
 
+class StatedVatTests(unittest.TestCase):
+    def test_reads_what_the_quote_says_about_its_prices(self):
+        cases = {
+            "Precio unitario sin IVA (ARS);Importe sin IVA (ARS);Alícuota de IVA": False,
+            "Precios en pesos argentinos (ARS), sin IVA.\nSubtotal sin IVA\nIVA 21%\nTOTAL CON IVA": False,
+            "Los precios no incluyen IVA": False,
+            "Valores + IVA": False,
+            "IVA: no incluido": False,
+            "PRECIO POR UNIDAD (ARS, IVA INCL.)": True,
+            "Precio por unidad (ARS IVA incluido)": True,
+            "Los precios incluyen IVA": True,
+            "IVA: incluido": True,
+            "Precio sin IVA | Precio con IVA": None,
+            "Total con IVA: $ 100": None,
+            "Resma A4 | 200 | $ 4.500\nIVA 21%": None,
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertIs(quotes.stated_iva(text), expected)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
