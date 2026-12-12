@@ -153,6 +153,12 @@ def complete_sync(
             data = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         if openai_only:
+            if exc.code == 401:
+                raise RuntimeError(
+                    "OpenAI rechazó la autenticación (HTTP 401). "
+                    "Revisá OPENAI_API_KEY en fetch-agent/.env y reiniciá el servidor. "
+                    "Podés verificarla con dos CSV antes de volver a adjuntar los PDF."
+                ) from exc
             raise RuntimeError(f"OpenAI devolvió HTTP {exc.code}.") from exc
         err_body = ""
         try:

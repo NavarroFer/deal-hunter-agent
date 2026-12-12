@@ -8,6 +8,7 @@ import sys
 from threading import Thread
 from types import SimpleNamespace
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import Mock, patch
 from http.client import HTTPConnection
 
@@ -138,6 +139,21 @@ class LiveComparisonTests(unittest.TestCase):
         client.files.create.assert_called_once_with(
             file=("cotizacion.txt.pdf", b"%PDF-", "application/pdf"), purpose="parse",
         )
+
+    def test_openai_401_explains_the_key_problem_without_exposing_the_provider_body(self):
+        secret = "test-secret-for-openai"
+        error = HTTPError(
+            "https://api.openai.com/v1/chat/completions", 401, "Unauthorized", {},
+            io.BytesIO(f"Incorrect API key: {secret}".encode()),
+        )
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": secret}, clear=True),
+            patch("llm_client.urllib.request.urlopen", side_effect=error),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "autenticación .*OPENAI_API_KEY") as caught:
+                llm_client.complete_sync("Cotizaciones", openai_only=True, json_output=True)
+        self.assertNotIn(secret, str(caught.exception))
+        self.assertIn("dos CSV", str(caught.exception))
 
     def test_openai_client_uses_json_mode_without_selecting_nebius(self):
         response = {"model": "modelo-de-prueba", "choices": [{"message": {"content": '{"quotes":[]}'}}]}
