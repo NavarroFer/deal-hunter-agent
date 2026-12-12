@@ -1,0 +1,50 @@
+name: Deploy del agente a Luxor
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "fetch-agent/**"
+      - ".github/luxor/**"
+      - ".github/workflows/deploy-agent-luxor.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-agent-luxor
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SESSION: ${{ vars.LUXOR_SESSION_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests
+        working-directory: fetch-agent
+        run: |
+          pip install -q -r requirements.txt
+          python -m unittest test_smoke test_feedback
+      - name: Instalar la CLI de Luxor
+        run: |
+          curl -fsSL https://luxor.ai/install.sh | bash -s -- --version 2.27.0
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Publicar
+        env:
+          LUXOR_API_KEY: ${{ secrets.LUXOR_API_KEY }}
+        run: |
+          if [ -z "$LUXOR_API_KEY" ] || [ -z "$SESSION" ]; then
+            echo "::error::Falta el secreto LUXOR_API_KEY o la variable LUXOR_SESSION_ID (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          tar czf code.tgz -C fetch-agent .
+          luxor sandbox write --session "$SESSION" --path /home/tenki/code.tgz --data-file code.tgz
+          luxor sandbox write --session "$SESSION" --path /home/tenki/update.sh --data-file .github/luxor/update.sh
+          luxor sandbox exec --session "$SESSION" --timeout 5m -c 'sh /home/tenki/update.sh'
