@@ -420,7 +420,7 @@ class AgentverseProfileTests(unittest.TestCase):
     def test_default_profile_is_deal_hunter(self) -> None:
         with patch.dict(os.environ, self._env(), clear=False):
             profile = agent.public_profile()
-        self.assertEqual(profile["name"], "Deal Hunter")
+        self.assertEqual(profile["name"], "deal-hunter")
         self.assertEqual(profile["handle"], "deal-hunter")
         self.assertLessEqual(len(profile["description"]), 300)
         self.assertIn("presupuestos", profile["description"])
@@ -435,7 +435,7 @@ class AgentverseProfileTests(unittest.TestCase):
 
     def test_starter_name_falls_back(self) -> None:
         with patch.dict(os.environ, self._env(AGENT_NAME="shipmas-specialist")):
-            self.assertEqual(agent.public_profile()["name"], "Deal Hunter")
+            self.assertEqual(agent.public_profile()["name"], "deal-hunter")
 
     def test_env_overrides_name_and_handle(self) -> None:
         with patch.dict(os.environ, self._env(AGENT_NAME="Compras Sur", NEXT_PUBLIC_FETCH_HANDLE="@Compras-Sur")):
@@ -461,7 +461,7 @@ class AgentverseProfileTests(unittest.TestCase):
             created = agent.create_uagent()
         self.assertIs(created, fake)
         kwargs = ctor.call_args.kwargs
-        self.assertEqual(kwargs["name"], "Deal Hunter")
+        self.assertEqual(kwargs["name"], "deal-hunter")
         self.assertEqual(kwargs["handle"], "deal-hunter")
         self.assertTrue(kwargs["mailbox"])
         self.assertTrue(kwargs["publish_agent_details"])

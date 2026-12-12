@@ -50,7 +50,7 @@ _PLACEHOLDER_SEEDS = {
 
 # Public Agentverse listing. The name is what ASI:One shows; the library
 # derives the address from AGENT_SEED, so renaming does not move the agent.
-DEFAULT_AGENT_NAME = "Deal Hunter"
+DEFAULT_AGENT_NAME = "deal-hunter"
 DEFAULT_AGENT_HANDLE = "deal-hunter"
 AGENT_DESCRIPTION = (
     "Comparás de 2 a 5 presupuestos de proveedores. Los dejo en la misma moneda y con IVA, "
