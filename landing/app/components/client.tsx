@@ -9,7 +9,7 @@ export function Actions() {
   return (
     <div className="actions">
       <Link className="btn primary go" href="/probar">
-        Probar el producto <ArrowRight aria-hidden="true" />
+        Comparar mis presupuestos <ArrowRight aria-hidden="true" />
       </Link>
       <a className="btn secondary" href={agentUrl || repoUrl} target="_blank" rel="noreferrer">
         {agentUrl ? "Abrirlo en ASI:One" : "Ver el código"}

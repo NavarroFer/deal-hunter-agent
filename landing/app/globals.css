@@ -53,13 +53,45 @@ th, td { text-align: left; }
 .btn.confirm-btn { width: 100%; background: transparent; color: var(--ink); border: 2px dashed var(--ink); font-size: .95rem; }
 .confirm p { font-size: .85rem; line-height: 1.45; margin-top: .6rem; color: var(--muted); }
 
-/* ---------- hero: dashboard over an angled orange field ---------- */
-.hero { position: relative; isolation: isolate; overflow: clip; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 2.5rem; text-align: center; padding: clamp(2rem, 4vw, 3rem) clamp(1.25rem, 5vw, 4rem) clamp(4rem, 8vw, 7rem); }
-.hero-copy { display: grid; justify-items: center; gap: 1.25rem; max-width: 60rem; }
-.hero-copy h1 { max-width: 22ch; }
+/* ---------- hero: the price trap over an angled orange field ---------- */
+.hero { position: relative; isolation: isolate; overflow: clip; display: grid; justify-items: center; gap: 2.5rem; text-align: center; padding: clamp(2rem, 4vw, 3rem) clamp(1.25rem, 5vw, 4rem) clamp(4rem, 8vw, 6rem); }
+.hero-copy { display: grid; justify-items: center; gap: 1.25rem; max-width: 64rem; }
+.hero-copy h1 { font-size: clamp(2.75rem, 6.6vw, 5.75rem); letter-spacing: -.04em; max-width: 15ch; }
+.hook { display: block; width: fit-content; margin: .08em auto 0; padding: 0 .16em .08em; border-radius: .14em; background: linear-gradient(var(--pop), var(--pop)) no-repeat 0 0 / 100% 100%; }
 .hero-copy .actions { justify-content: center; margin-top: .5rem; }
+
+.trap { position: relative; width: min(68rem, 100%); text-align: left; }
+.trap::before { content: ""; position: absolute; z-index: -1; inset: 45% -50vw -9rem; background: var(--pop); transform: skewY(-6deg); }
+.slips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; padding-top: 1.25rem; }
+.slip { position: relative; display: flex; flex-direction: column; gap: .5rem; min-width: 0; padding: 1.5rem; background: var(--surface); border: 3px solid transparent; border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+.slip h2 { font-size: 1.35rem; letter-spacing: -.02em; }
+.file { display: flex; align-items: center; gap: .4rem; font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
+.file svg { flex: none; width: 1rem; height: 1rem; color: var(--accent); }
+.unit { color: var(--muted); }
+.unit b { font-size: 2.25rem; letter-spacing: -.04em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.total { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; padding-top: .75rem; border-top: var(--rule); font-weight: 600; font-variant-numeric: tabular-nums; }
+.total strong { font-size: 1.6rem; letter-spacing: -.03em; }
+.roll { display: grid; justify-items: end; overflow: hidden; }
+.roll > * { grid-area: 1 / 1; line-height: 1.5; }
+.roll s { transform: translateY(-110%); font-size: 1.6rem; font-weight: 800; text-decoration: none; visibility: hidden; }
+.roll strong { color: var(--bad); }
+.terms { font-size: .9rem; color: var(--muted); }
+.tags { display: grid; margin-top: auto; padding-top: .5rem; }
+.tag { grid-area: 1 / 1; justify-self: start; padding: .3rem .8rem; border-radius: 999px; background: var(--bg); font-size: .85rem; font-weight: 800; }
+.tag.lure { opacity: 0; background: var(--win); }
+.tag.bad { background: var(--bad); color: #fff; }
+.tag.good { background: var(--ink); color: #fff; }
+.stamp { position: absolute; top: -1rem; right: .75rem; padding: .35rem .8rem; background: var(--surface); border: 3px solid var(--bad); border-radius: 8px; color: var(--bad); font-weight: 800; transform: rotate(6deg); }
+.slip.winner { background: var(--win); border-color: var(--ink); translate: 0 -1.25rem; }
+.trap figcaption { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem; margin-top: 1.5rem; }
+.trap figcaption span, .replay { padding: .35rem .75rem; background: #000; color: #fff; border: 0; border-radius: .35rem; font: 600 .85rem/1.4 var(--f-manrope), system-ui, sans-serif; }
+.replay { display: inline-flex; align-items: center; gap: .4rem; min-height: 2rem; cursor: pointer; }
+.replay svg { width: .95rem; height: .95rem; }
+.replay:focus-visible { outline-color: #fff; outline-offset: -4px; }
+
+/* ---------- result: the dashboard ---------- */
+.demo .dash { margin: 3rem auto 0; }
 .dash { position: relative; width: min(68rem, 100%); text-align: left; }
-.dash::before { content: ""; position: absolute; z-index: -1; inset: 40% -50vw -14rem; background: var(--pop); transform: skewY(-6deg); }
 .dash-frame { display: flex; background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); overflow: hidden; }
 .rail { display: flex; flex-direction: column; gap: 1.6rem; padding: 1.75rem 1.1rem; border-right: var(--rule); color: var(--muted); }
 .rail svg { width: 20px; height: 20px; }
@@ -84,7 +116,7 @@ th, td { text-align: left; }
 .bars span { font-size: .75rem; color: var(--muted); }
 .float { position: absolute; right: -1.5rem; bottom: 1.5rem; width: 19rem; padding: 1.1rem; box-shadow: var(--shadow); }
 .float .confirm { margin-top: .75rem; }
-.dash figcaption { color: #fff; background: #000; width: fit-content; max-width: 100%; margin: 3.5rem auto 0; padding: .35em .75em; border-radius: .35em; font-size: .85rem; font-weight: 600; text-align: center; }
+.dash figcaption { margin: 3.5rem auto 0; font-size: .85rem; color: var(--muted); text-align: center; }
 
 /* ---------- sections ---------- */
 .block { padding: clamp(4rem, 9vw, 7rem) clamp(1.25rem, 5vw, 4rem) 0; max-width: 80rem; margin-inline: auto; }
@@ -207,8 +239,11 @@ footer :focus-visible { outline-color: #fff; }
 
 /* ---------- smaller screens ---------- */
 @media (max-width: 62rem) {
+  .slip { padding: 1.1rem; }
+  .total { flex-direction: column; align-items: flex-start; gap: 0; }
+  .roll { justify-items: start; }
+  .unit b { font-size: 1.75rem; }
   .float { position: static; width: auto; margin-top: 1rem; }
-  .dash::before { inset: 2rem -50vw 35%; }
   .dash figcaption { margin-top: 1rem; }
   .step-paste, .step-level, .step-pick, .step-send { grid-column: 1 / -1; }
   .legend { grid-template-columns: repeat(2, 1fr); }
@@ -217,6 +252,16 @@ footer :focus-visible { outline-color: #fff; }
 @media (max-width: 42rem) {
   .top { padding-left: 1.1rem; }
   .top nav { display: none; }
+  .trap::before { inset: 20% -50vw -6rem; }
+  .slips { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .slip { padding: 1rem 1.25rem; gap: .35rem; }
+  .hero { gap: 1.5rem; }
+  .hero-copy { gap: 1rem; }
+  .hero .lede { font-size: 1.05rem; line-height: 1.5; }
+  .hero .actions .secondary { display: none; }
+  .stamp { top: -1.25rem; }
+  .slip.winner { translate: none; }
+  .unit b { font-size: 1.75rem; }
   .rail { display: none; }
   .dash-body { padding: .75rem; }
   .stats { grid-template-columns: repeat(2, 1fr); gap: .5rem; }
@@ -251,17 +296,20 @@ footer :focus-visible { outline-color: #fff; }
    One focal sequence (the dashboard filling in), then motion that explains as
    you scroll. Everything rests in its final state when motion is reduced. */
 @media (prefers-reduced-motion: no-preference) {
-  .dash::before { animation: wipe-right 1s var(--out) .15s both; }
-  .table-card tbody tr { animation: row-in .5s var(--out) both; }
-  .table-card tbody tr:nth-child(1) { animation-delay: .3s; }
-  .table-card tbody tr:nth-child(2) { animation-delay: .42s; }
-  .table-card tbody tr:nth-child(3) { animation-delay: .54s; }
-  .table-card tr.win td { animation: unmark .5s ease-out 1.15s backwards; }
-  .bars i { animation: grow 1s var(--out) both; }
-  .bars div:nth-child(1) i { animation-delay: .65s; }
-  .bars div:nth-child(2) i { animation-delay: .5s; }
-  .bars div:nth-child(3) i { animation-delay: .35s; }
-  .float { animation: dock .7s var(--out) 1.35s both; }
+  /* the trap: deal the quotes, fall for the low price, add VAT, pick the winner */
+  .slip { animation: deal .6s var(--out) backwards; }
+  .slip:nth-child(2) { animation-delay: .12s; }
+  .slip:nth-child(3) { animation-delay: .24s; }
+  .slip.trapped { animation: deal .6s var(--out) backwards, shake .45s ease-out 1.85s; }
+  .tag.lure { animation: lure 1.2s var(--out) .7s both; }
+  .stamp { animation: slam .35s cubic-bezier(.5, 0, 1, 1) 1.55s backwards; }
+  .roll s { animation: roll-out .5s var(--out) 1.85s both; }
+  .roll strong { animation: roll-in .5s var(--out) 1.85s backwards; }
+  .tag.bad { animation: pop .4s var(--out) 1.9s backwards; }
+  .hook { animation: sweep .7s var(--out) 1.9s backwards; }
+  .third .tag { animation: pop .4s var(--out) 2.5s backwards; }
+  .slip.winner { animation: deal .6s var(--out) .12s backwards, win .7s var(--out) 2.9s backwards; }
+  .tag.good { animation: pop .4s var(--out) 3.1s backwards; }
 
   .rank tbody tr { animation: row-in .5s var(--out) backwards; animation-delay: calc(var(--i) * .12s); }
   .rank tr.win td { animation: unmark .5s ease-out .8s backwards; }
@@ -272,6 +320,15 @@ footer :focus-visible { outline-color: #fff; }
   .note.sent { animation: thud .35s ease-out; }
 
   @supports (animation-timeline: view()) {
+    .table-card tbody tr { animation: row-in linear both; animation-timeline: view(); animation-range: entry 0% cover 22%; }
+    .table-card tbody tr:nth-child(2) { animation-range: entry 20% cover 28%; }
+    .table-card tbody tr:nth-child(3) { animation-range: entry 40% cover 34%; }
+    .bars i { animation: grow linear both; animation-timeline: view(); animation-range: entry 0% cover 35%; }
+    .float { animation: dock linear both; animation-timeline: view(); animation-range: entry 0% cover 30%; }
+    .sent-files li { animation: row-in linear both; animation-timeline: view(); animation-range: entry 0% cover 24%; }
+    .sent-files li:nth-child(2) { animation-range: entry 30% cover 30%; }
+    .sent-files li:nth-child(3) { animation-range: entry 60% cover 36%; }
+    mark { background: linear-gradient(var(--win), var(--win)) no-repeat 0 0 / 100% 100%; animation: sweep linear both; animation-timeline: view(); animation-range: entry 100% cover 45%; }
     .stack { animation: grow-x linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
     .chat .me { animation: row-in linear both; animation-timeline: view(); animation-range: entry 20% entry 90%; }
     .chat .agent { animation: row-in linear both; animation-timeline: view(); animation-range: entry 60% cover 30%; }
@@ -283,7 +340,15 @@ footer :focus-visible { outline-color: #fff; }
     .faq details[open]::details-content { block-size: auto; }
   }
 }
-@keyframes wipe-right { from { clip-path: inset(0 100% 0 0); } }
+@keyframes deal { from { opacity: 0; transform: translateY(3rem) rotate(-4deg); } }
+@keyframes lure { 0% { opacity: 0; transform: scale(.7); } 20%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-.75rem); } }
+@keyframes slam { from { opacity: 0; transform: scale(2.6) rotate(-14deg); } }
+@keyframes shake { 20% { transform: translateX(-9px) rotate(-1deg); } 40% { transform: translateX(8px) rotate(1deg); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
+@keyframes roll-out { from { transform: none; visibility: visible; } to { transform: translateY(-110%); visibility: hidden; } }
+@keyframes roll-in { from { transform: translateY(110%); } }
+@keyframes pop { from { opacity: 0; transform: scale(.6); } }
+@keyframes sweep { from { background-size: 0% 100%; } }
+@keyframes win { from { translate: 0 0; background: var(--surface); border-color: transparent; } }
 @keyframes row-in { from { opacity: 0; transform: translateX(-1.25rem); } }
 @keyframes unmark { from { background: transparent; } }
 @keyframes grow { from { transform: scaleY(.04); } }

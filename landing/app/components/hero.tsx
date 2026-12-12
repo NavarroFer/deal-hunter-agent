@@ -1,6 +1,7 @@
 import { BarChart3, FileText, Home, Send, Users } from "lucide-react";
 import { ars, pts, quantity, quotes } from "../../lib/data";
 import { Actions, ConfirmOrder } from "./client";
+import { Trap } from "./trap";
 
 const winner = quotes[0];
 const saving = Math.max(...quotes.map((q) => q.total)) - winner.total;
@@ -9,14 +10,23 @@ export function Hero() {
   return (
     <section className="hero">
       <div className="hero-copy">
-        <h1>Compará presupuestos y mandá la orden, en un chat.</h1>
+        <h1>El precio más bajo <span className="hook">era el más caro.</span></h1>
         <p className="lede">
-          Subí los PDF o Excel que te mandaron. Deal Hunter los pone en igualdad de condiciones, elige uno y te
-          deja la orden de compra lista para confirmar.
+          Uno cotiza sin IVA, otro pide la mitad por adelantado, otro tarda una semana. Deal Hunter los pone en
+          la misma vara, elige uno y te deja la orden de compra lista para confirmar.
         </p>
         <Actions />
       </div>
+      <Trap />
+    </section>
+  );
+}
 
+export function Result() {
+  return (
+    <section className="block demo">
+      <h2>Subís los archivos y la cuenta sale hecha</h2>
+      <p className="intro">Quién conviene, cuánto pagás con IVA y la orden esperando tu confirmación.</p>
       <figure className="dash">
         <div className="dash-frame">
           <div className="rail" aria-hidden="true">
