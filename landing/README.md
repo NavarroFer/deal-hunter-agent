@@ -34,6 +34,7 @@ Las dos operaciones POST reciben este formato:
 - Hasta 5 archivos y unos 2,8 MB en total.
 - El PDF y el CSV van tal cual. El Excel (`.xlsx`) se convierte a texto en el navegador y va como `text/plain` (ver `app/probar/files.ts`).
 - El campo «Qué necesitás comprar» es opcional. Si lo completás, va en `text` y permite evaluar si las ofertas cubren la cantidad pedida.
+- **Moneda de comparación** permite elegir automática, ARS o USD para el análisis en vivo. Enviamos `comparison_currency` solo si elegís ARS o USD. El backend aplica una tasa de referencia de [ExchangeRate-API](https://www.exchangerate-api.com) o la que indiques para ARS/USD (`dólar: 1450`). La demo precargada sigue en ARS y la orden usa la moneda del proveedor.
 - El proxy espera hasta 55 segundos en producción. El modo en vivo en desarrollo espera hasta 5 minutos.
 
 ## Estado de la versión publicada en main

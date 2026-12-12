@@ -86,9 +86,12 @@ Cuerpo para las operaciones POST:
 ```json
 {
   "text": "Necesito 200 resmas A4, comparame",
+  "comparison_currency": "USD",
   "files": [{ "name": "presupuesto.pdf", "mime": "application/pdf", "data": "<base64>" }]
 }
 ```
+
+`comparison_currency` es opcional y se usa en `/api-comparison`. Solo acepta `ARS` y `USD`; si se omite, se mantiene la selección automática. La comparación convierte los importes con la tasa de referencia de ExchangeRate-API o con el tipo de cambio que indicás para ARS/USD. El presupuesto y la orden conservan su moneda original.
 
 - Hasta cinco archivos. El proxy de la landing acepta hasta 4 MB de cuerpo.
 - La landing llama a `POST /api/agent` (`landing/app/api/agent/route.ts`), que elige la ruta del agente y guarda la cookie `dh_session`. El agente usa esa cookie para saber qué orden pendiente es de quién.

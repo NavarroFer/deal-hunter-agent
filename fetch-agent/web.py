@@ -92,6 +92,9 @@ class Handler(BaseHTTPRequestHandler):
             text = body["text"]
             if not isinstance(text, str):
                 raise ValueError("Falta el texto.")
+            comparison_currency = body.get("comparison_currency") if api_request else None
+            if comparison_currency not in (None, "ARS", "USD"):
+                return self._json(400, {"error": "Elegí ARS o USD como moneda de comparación."})
             uploaded = body.get("files", [])
             if not isinstance(uploaded, list) or len(uploaded) > 5:
                 return self._json(400, {"error": "Adjuntá hasta cinco archivos."})
@@ -101,7 +104,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "No pude leer el pedido o sus adjuntos."})
         try:
             if api_request:
-                result = deal_hunter.run_live(text, sender=self._sender(), attachments=files)
+                result = deal_hunter.run_live(
+                    text, sender=self._sender(), attachments=files, comparison_currency=comparison_currency,
+                )
             else:
                 result = deal_hunter.run(
                     text, sender=self._sender(), load_attachments=(lambda: files) if files else None

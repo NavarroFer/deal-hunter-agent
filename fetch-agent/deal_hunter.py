@@ -164,16 +164,20 @@ def _fx_rates(need: str, currencies: set[str], base: str, timeout: float) -> tup
     rates, notes = {base: 1.0}, []
     stated = re.search(r"(?:1\s*USD\s*=|d[oó]lar\s*(?:a|:|=)|tipo de cambio\s*(?:a|:|=)?)\s*\$?\s*([\d.,]+)",
                        need, re.IGNORECASE)
+    manual = q.parse_amount(stated.group(1)) if stated else None
     missing = []
     for currency in sorted(currencies - {base}):
-        if currency == "USD" and base == "ARS" and stated and (value := q.parse_amount(stated.group(1))):
-            rates[currency] = value
-            notes.append(f"1 USD = ARS {value:g} (cotización que indicaste)")
+        if {currency, base} == {"ARS", "USD"} and manual is not None and 0 < manual < 1e9:
+            rates[currency] = manual if base == "ARS" else 1 / manual
+            notes.append(f"1 USD = ARS {manual:g} (cotización que indicaste)")
             continue
         missing.append(currency)
 
     def load(currency: str) -> tuple[str, float]:
         try:
+            if (currency, base) == ("ARS", "USD"):
+                # Use the same reference in both directions, at the precision of ARS per USD.
+                return currency, 1 / _fetch_rate("USD", "ARS", timeout)
             return currency, _fetch_rate(currency, base, timeout)
         except Exception as exc:
             raise ValueError(
@@ -187,7 +191,10 @@ def _fx_rates(need: str, currencies: set[str], base: str, timeout: float) -> tup
             loaded = list(pool.map(load, missing))
     for currency, value in loaded:
         rates[currency] = value
-        notes.append(f"1 {currency} = {base} {value:,.2f} (open.er-api.com, tasa de referencia)")
+        rate = f"1 USD = ARS {1 / value:,.2f}" if (currency, base) == ("ARS", "USD") else (
+            f"1 {currency} = {base} {value:,.2f}" if value >= 0.01 else f"1 {currency} = {base} {value:.6g}"
+        )
+        notes.append(f"{rate} (open.er-api.com, tasa de referencia)")
     return rates, notes
 
 
@@ -329,7 +336,8 @@ def _live_document(name: str, mime: str, data: bytes) -> tuple[str, bool]:
         raise ValueError(f"{name}: {exc}") from exc
 
 
-def run_live(text: str, *, sender: str, attachments: list[tuple[str, str, bytes]]) -> dict[str, Any]:
+def run_live(text: str, *, sender: str, attachments: list[tuple[str, str, bytes]],
+             comparison_currency: str | None = None) -> dict[str, Any]:
     """Analyze the supplied quotes using OpenAI and delegate PDF reading to LlamaParse."""
     if not resolve_llm_config(openai_only=True)["api_key"]:
         return _result("Agregá OPENAI_API_KEY a fetch-agent/.env.", "api_error")
@@ -373,6 +381,7 @@ def run_live(text: str, *, sender: str, attachments: list[tuple[str, str, bytes]
     method = f"OpenAI · {reply['model']}"
     return _rank_comparison(
         sender, text, need, found, method, notes, time.monotonic() + 4.0, include_items=True,
+        comparison_currency=comparison_currency,
     )
 
 
@@ -408,7 +417,7 @@ def _unit_price_matrix(quotes: list[q.Quote], base: str, rates: dict[str, float]
 
 def _rank_comparison(
     sender: str, text: str, need: str, found: list[q.Quote], method: str, notes: list[str],
-    deadline: float, *, include_items: bool = False,
+    deadline: float, *, include_items: bool = False, comparison_currency: str | None = None,
 ) -> dict[str, Any]:
     wanted = q.requested_quantity(need)
     for x in found:
@@ -421,7 +430,14 @@ def _rank_comparison(
     currencies = Counter(x.currency for x in priced if x.currency)
     top = max(currencies.values(), default=0)
     leaders = [c for c, n in currencies.items() if n == top]
-    base = "ARS" if "ARS" in leaders or not leaders else leaders[0]
+    detected_base = "ARS" if "ARS" in leaders or not leaders else leaders[0]
+    base = comparison_currency or detected_base
+    if base != detected_base and any(not x.currency for x in priced):
+        for x in priced:
+            if not x.currency:
+                x.currency = detected_base
+        currencies[detected_base] += 1
+        notes.append(f"Los presupuestos sin moneda explícita se interpretaron en {detected_base}.")
     try:
         rates, fx_notes = _fx_rates(need, set(currencies), base,
                                     max(min(3.0, deadline - time.monotonic()), 0.5))
