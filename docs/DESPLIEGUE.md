@@ -17,7 +17,7 @@ Datos verificados el 2026-12-12.
 Los dos proyectos se publican desde GitHub.
 
 - **Web:** Root Directory `landing`, framework Next.js. No necesita variables.
-- **Agente:** publica `fetch-agent/`, con la configuración de `fetch-agent/vercel.json`. Instala solo `api/requirements.txt` (`pypdf`). Las variables se cargan en el panel del proyecto.
+- **Agente:** publica `fetch-agent/`, con la configuración de `fetch-agent/vercel.json`. Instala solo `api/requirements.txt`: si el agente importa una librería nueva, hay que sumarla también ahí. Las variables se cargan en el panel del proyecto.
 - Un build del agente puede figurar como `Canceled by Ignored Build Step` cuando el cambio no lo toca. Es esperable.
 
 `.vercelignore` del agente debe tener **solo exclusiones**. En builds desde Git, Vercel lo aplica a todo el repo: una lista «ignorar todo y reincluir» publica un agente vacío.
