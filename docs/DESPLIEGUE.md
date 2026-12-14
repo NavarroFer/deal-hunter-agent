@@ -76,6 +76,10 @@ En Vercel no hubo una instancia nueva después de las 13:07 ART. Los dos proyect
 
 No hay otra variable de destino que cambiar ni un proyecto viejo que apagar.
 
+## Agente en el team de Agentverse
+
+Desde el 2026-12-14 el agente está registrado en el team `deal-hunter-mdp` como [@deal-hunter-mdp](https://asi1.ai/ai/agent1qduwkeg4zpedpqne5wjppl25cuh7sxlp6uy7k7k3jwvwxgq2pp9kczafyrs), dirección `agent1qduwkeg4zpedpqne5wjppl25cuh7sxlp6uy7k7k3jwvwxgq2pp9kczafyrs`, y corre en el sandbox `deal-hunter-mdp` sin mailbox (usa `AGENT_ENDPOINT`). El agente personal `@deal-hunter` (`agent1qvm…`) es el anterior.
+
 ## Verificar después de publicar
 
 1. En `/probar`, **Ver demo con 5 presupuestos** muestra el ranking precargado (ganador esperado: OfiMax). Para probar el análisis en vivo, adjuntá dos cotizaciones de `docs/` y tocá **Comparar presupuestos**.

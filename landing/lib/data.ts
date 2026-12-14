@@ -50,4 +50,4 @@ export const pts = (n: number, locale: Locale = "es") =>
 export const repoUrl = "https://github.com/NavarroFer/deal-hunter-agent";
 export const agentUrl = process.env.NEXT_PUBLIC_AGENT_URL ?? "";
 export const agentProfileUrl =
-  "https://agentverse.ai/agents/details/agent1qvm22vx4pv2eagdgv7eaxw96jtn76752ae9syucty2qfa9j6p0m2we9r8qm/profile";
+  "https://agentverse.ai/agents/details/agent1qduwkeg4zpedpqne5wjppl25cuh7sxlp6uy7k7k3jwvwxgq2pp9kczafyrs/profile";
