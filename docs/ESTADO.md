@@ -46,6 +46,11 @@ Ya está en `main`; falta probarla en la versión publicada.
 
 ## Pendiente
 
+- [ ] **Guardar las órdenes pendientes en Supabase**, para que un `confirmo` no se pierda entre reinicios o instancias. El proyecto ya existe (`deal hunter db`). Al 2026-12-14 la conexión responde y el esquema `public` no tiene tablas, vistas ni funciones. El código todavía no lo usa. Para arrancar:
+  - Pedir acceso al proyecto y poner `SUPABASE_URL` y `SUPABASE_SECRET_KEY` en `fetch-agent/.env`. La clave va solo en el servidor: nunca en el repo ni en una variable `NEXT_PUBLIC_`.
+  - Propuesta, a confirmar: una tabla con remitente, orden y vencimiento a los 30 minutos, con RLS activado y sin políticas. El cambio va en `fetch-agent/deal_hunter.py` (`_pending`), y sin las variables tiene que seguir funcionando en memoria.
+  - Cargar las dos variables en Vercel y en el sandbox de Luxor antes de mergear el código.
+  - Los límites de envío (`_sent`) también viven en memoria; pueden ir en un segundo paso.
 - [ ] Cargar `NEXT_PUBLIC_AGENT_URL` en Vercel si los botones del encabezado y del cierre tienen que abrir el agente. La banda del final de la portada ya enlaza al perfil de Agentverse.
 - [ ] Documentar o automatizar el armado del sandbox de Luxor.
 - [ ] Escribir `DESIGN.md` y cerrar la revisión de diseño de la landing (`landing/.impeccable/surfaces/app-page-tsx.md`).
