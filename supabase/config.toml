@@ -1,0 +1,2 @@
+# Para la CLI de Supabase. Las migraciones las aplica .github/workflows/migrar-db.yml.
+project_id = "deal-hunter"

@@ -104,6 +104,8 @@ Cuerpo para las operaciones POST:
 | `app/page.tsx` | Portada: arma `components/hero.tsx` y `components/sections.tsx` |
 | `app/components/client.tsx` | Botones de la portada (la confirmación ahí es una simulación) |
 | `app/probar/` | Subida de archivos, ranking y confirmación |
+| `app/History.tsx` (`/historial` y `/en/history`) | Historial por proveedor: cómo cambian total, precio por artículo, entrega, pago, datos y puntaje. Lee de Supabase desde el navegador, con RLS |
+| `lib/history.ts`, `lib/supabase.ts` | Qué se guarda de cada comparación (`guardar_comparacion`) y la sesión |
 | `app/probar/Account.tsx` | Login opcional con Google (Supabase Auth, desde el navegador). Comparar no depende de la sesión y el agente no la recibe |
 | `app/PrivacyPage.tsx` (`/privacidad` y `/en/privacy`) | Política de privacidad. Si cambia qué datos se guardan o a qué servicios van, actualizala |
 | `app/api/agent/route.ts` | Proxy hacia el agente |

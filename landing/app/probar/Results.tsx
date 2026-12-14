@@ -16,7 +16,8 @@ type Row = {
   problems: string[];
 };
 
-type Ranking = {
+export type Ranking = {
+  need?: string;
   currency: string;
   notes: string[];
   winner: string;

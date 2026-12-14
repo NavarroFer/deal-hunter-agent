@@ -5,6 +5,7 @@ import { type DragEvent, useEffect, useRef, useState } from "react";
 import { attach, type Attachment, MAX_DATA, MAX_FILES, rejection } from "./files";
 import { replyDetails, replyMessage } from "./resultCopy";
 import { money, type Reply, Results } from "./Results";
+import { SaveStatus } from "./SaveStatus";
 import { Upload } from "./Upload";
 
 type Mode = "standard" | "live" | "demo";
@@ -243,6 +244,8 @@ export function TryAgent({ locale }: { locale: Locale }) {
             )}
           </>
         ) : (
+          <>
+          {reply.status !== "demo" && <SaveStatus locale={locale} data={data} />}
           <Results
             locale={locale}
             reply={reply}
@@ -254,6 +257,7 @@ export function TryAgent({ locale }: { locale: Locale }) {
             outcome={outcome}
             respond={respond}
           />
+          </>
         )}
       </section>
     </div>
