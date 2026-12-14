@@ -143,6 +143,7 @@ export function Footer() {
   return (
     <footer>
       <span>Deal Hunter Agent. Responde en español.</span>
+      <a href="/privacidad">Privacidad</a>
       <a href={repoUrl} target="_blank" rel="noreferrer">Código en GitHub</a>
     </footer>
   );
