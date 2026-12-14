@@ -12,7 +12,7 @@ export function Hero({ locale }: { locale: Locale }) {
   return (
     <section className="hero">
       <div className="hero-copy">
-        <h1>{t("El precio más bajo ", "The lowest price ")}<span className="hook">{t("era el más caro.", "was the most expensive.")}</span></h1>
+        <h1>{t("El precio más bajo ", "The lowest price ")}<span className="hook">{t("era el más caro.", "turned out to be the most expensive.")}</span></h1>
         <p className="lede">
           {t("Uno cotiza sin IVA, otro pide la mitad por adelantado, otro tarda una semana. Deal Hunter los pone en\n          la misma vara, elige uno y te deja la orden de compra lista para confirmar.", "One supplier leaves out VAT, another asks for half up front, and a third takes a week to deliver. Deal Hunter compares them on equal terms, recommends a supplier, and prepares the purchase order for your approval.")}
         </p>
