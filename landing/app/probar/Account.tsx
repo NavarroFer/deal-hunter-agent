@@ -1,55 +1,44 @@
 "use client";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { sitePaths, translator, type Locale } from "../../lib/i18n";
-
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-
-let client: Promise<SupabaseClient> | undefined;
-function supabase() {
-  client ??= import("@supabase/supabase-js").then(({ createClient }) =>
-    createClient(url!, key!, { auth: { flowType: "pkce" } }),
-  );
-  return client;
-}
+import { savePending, type Saved } from "../../lib/history";
+import { accounts, RETURN_TO, signInWithGoogle, supabase, useEmail } from "../../lib/supabase";
 
 // Optional sign-in: comparing never depends on it, and without both variables it is not shown.
 export function Account({ locale }: { locale: Locale }) {
   const t = translator(locale);
   const failed = t("No pude entrar con Google. Probá de nuevo; comparar funciona igual sin cuenta.",
     "Could not sign in with Google. Try again; you can still compare without an account.");
-  // undefined: still unknown; "": signed out.
-  const [email, setEmail] = useState<string>();
+  const email = useEmail();
   const [error, setError] = useState("");
+  const [restored, setRestored] = useState<Saved | null>(null);
 
   useEffect(() => {
-    if (!url || !key) return;
+    if (!accounts) return;
     if (new URLSearchParams(location.search).has("error")) setError(failed);
-    let gone = false;
-    let stop = () => {};
     supabase()
       .then(async (db) => {
-        if (gone) return;
-        const { data } = db.auth.onAuthStateChange((_event, session) => setEmail(session?.user.email ?? ""));
-        stop = () => data.subscription.unsubscribe();
         if ((await db.auth.initialize()).error) setError(failed);
       })
       .catch(() => setError(failed));
-    return () => {
-      gone = true;
-      stop();
-    };
   }, [failed]);
+
+  // Back from Google: keep what was compared before signing in, and go where the visitor was.
+  useEffect(() => {
+    if (!email) return;
+    savePending().then((result) => {
+      setRestored(result);
+      const back = sessionStorage.getItem(RETURN_TO);
+      sessionStorage.removeItem(RETURN_TO);
+      if (back === sitePaths(locale).history) location.replace(back);
+    });
+  }, [email, locale]);
 
   async function signIn() {
     setError("");
-    const db = await supabase();
-    const { error } = await db.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: location.origin + sitePaths(locale).try },
-    });
+    const { error } = await signInWithGoogle(locale);
     if (error) setError(failed);
   }
 
@@ -60,13 +49,14 @@ export function Account({ locale }: { locale: Locale }) {
     if (error) setError(t("No pude cerrar la sesión. Probá de nuevo.", "Could not sign out. Try again."));
   }
 
-  if (!url || !key || email === undefined) return null;
+  if (email === undefined) return null;
 
   return (
     <div className="account">
       {email ? (
         <>
           <p className="hint">{t("Entraste como ", "Signed in as ")}{email}</p>
+          <Link className="btn secondary small" href={sitePaths(locale).history}>{t("Mi historial", "My history")}</Link>
           <button className="btn secondary small" type="button" onClick={signOut}>{t("Salir", "Sign out")}</button>
         </>
       ) : (
@@ -75,6 +65,7 @@ export function Account({ locale }: { locale: Locale }) {
           <p className="hint">{t("Es opcional: podés comparar sin cuenta.", "Optional: you can compare without an account.")}</p>
         </>
       )}
+      {restored === "saved" && <p className="hint" role="status">{t("Guardé tu última comparación en el historial.", "Your last comparison is now in your history.")}</p>}
       {error && <p className="note bad" role="alert">{error}</p>}
     </div>
   );

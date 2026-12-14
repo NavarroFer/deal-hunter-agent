@@ -9,6 +9,7 @@ Datos verificados el 2026-12-12.
 | Web (`landing/`) | Vercel, proyecto `deal-hunter-landing` | <https://deal-hunter-agent.vercel.app> | Entra un cambio a `main` |
 | API del agente (`fetch-agent/api`) | Vercel, proyecto `deal-hunter-agent` | <https://deal-hunter-agent-api.vercel.app> | Entra un cambio a `main` |
 | Agente de chat (`fetch-agent/agent.py`) | Sandbox de Luxor | Agentverse / ASI:One | Entra a `main` un cambio en `fetch-agent/` o en el deploy |
+| Base de datos (`supabase/migrations`) | Supabase | la usa la web | Entra a `main` un cambio en `supabase/` |
 
 **Cuidado con los nombres, están cruzados:** el dominio `deal-hunter-agent` es la **web**, y el proyecto de Vercel `deal-hunter-agent` es el **agente** (dominio `deal-hunter-agent-api`).
 
@@ -20,11 +21,25 @@ Los dos proyectos se publican desde GitHub.
 - **Login con Google (opcional):** `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` en el proyecto de la web. Sin las dos, el botón no aparece. Cargalas **después** de habilitar Google en Supabase (si no, el botón lleva a un error) y volvé a publicar: se leen al compilar.
   1. En Google Cloud, un cliente OAuth web con `https://<proyecto>.supabase.co/auth/v1/callback` como URI de redirección, y la app publicada «En producción» (en «Testing» solo entran los usuarios de prueba). Para publicarla, en la marca van la página principal `https://deal-hunter-agent.vercel.app`, la privacidad `https://deal-hunter-agent.vercel.app/privacidad` y el dominio `deal-hunter-agent.vercel.app`; sin logo, que pide verificación.
   2. En Supabase, Authentication: habilitar el proveedor Google con ese Client ID y secreto, y en URL Configuration agregar `https://deal-hunter-agent.vercel.app/probar`, `https://deal-hunter-agent.vercel.app/en/probar`, `http://localhost:3000/probar` y `http://localhost:3000/en/probar`.
-  3. Para la tabla de clientes, correr [`supabase/migrations/20261214000000_clientes.sql`](../supabase/migrations/20261214000000_clientes.sql) en el SQL Editor.
+  3. Las tablas (`clientes`, proveedores, comparaciones, presupuestos) las crean las migraciones: ver [Base de datos](#base-de-datos).
 - **Agente:** publica `fetch-agent/`, con la configuración de `fetch-agent/vercel.json`. Instala solo `api/requirements.txt`: si el agente importa una librería nueva, hay que sumarla también ahí. Las variables se cargan en el panel del proyecto.
 - Un build del agente puede figurar como `Canceled by Ignored Build Step` cuando el cambio no lo toca. Es esperable.
 
 `.vercelignore` del agente debe tener **solo exclusiones**. En builds desde Git, Vercel lo aplica a todo el repo: una lista «ignorar todo y reincluir» publica un agente vacío.
+
+## Base de datos
+
+El workflow [`migrar-db.yml`](../.github/workflows/migrar-db.yml) aplica con `supabase db push` las migraciones de `supabase/migrations` que todavía no estén aplicadas. También se puede lanzar a mano desde GitHub Actions.
+
+Necesita el secreto `SUPABASE_DB_URL`: la cadena de conexión **Session pooler** (botón «Connect» del proyecto) con la contraseña de la base. La conexión directa no sirve, porque solo tiene IPv6 y los runners de GitHub no. Si la contraseña tiene símbolos, van codificados para URL.
+
+```bash
+gh secret set SUPABASE_DB_URL --repo NavarroFer/deal-hunter-agent
+```
+
+Cada cambio de esquema es un archivo nuevo, `AAAAMMDDHHMMSS_nombre.sql`. No edites una migración ya aplicada.
+
+El workflow y Vercel arrancan a la vez con el merge: si una pantalla nueva depende de una tabla nueva, puede fallar durante un minuto.
 
 ## Luxor
 

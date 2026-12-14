@@ -364,3 +364,31 @@ footer :focus-visible { outline-color: #fff; }
 
 .legal { max-width: 44rem; margin-inline: auto; padding: clamp(2rem, 4vw, 3.5rem) clamp(1rem, 4vw, 3rem) 5rem; }
 .legal h2 { margin: 2.5rem 0 .75rem; font-size: 1.35rem; }
+
+.past { max-width: 70rem; margin-inline: auto; padding: clamp(2rem, 4vw, 3.5rem) clamp(1rem, 4vw, 3rem) 5rem; }
+.supplier { margin-block: 2.5rem; padding: clamp(1rem, 3vw, 2rem); background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+.supplier h2 { margin: 0; overflow-wrap: anywhere; }
+.history .rank { min-width: 46rem; }
+.history td { vertical-align: top; }
+.history .num { white-space: nowrap; }
+.history small { display: block; color: var(--muted); }
+.history .delta { display: flex; align-items: center; justify-content: flex-end; gap: .2rem; font-weight: 700; }
+.history .delta svg { width: .85rem; height: .85rem; }
+.history .better { color: #166534; }
+.history .worse { color: var(--bad); }
+.saved { display: grid; gap: .5rem; padding: 0; list-style: none; }
+.saved li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .5rem 0; border-bottom: var(--rule); }
+.saved span { overflow-wrap: anywhere; min-width: 0; }
+.history.prices { margin-top: 1.25rem; }
+.history.prices summary { min-height: 2.75rem; align-content: center; font-weight: 700; cursor: pointer; }
+.history.prices .rank { min-width: 0; }
+.history.prices td:first-child { overflow-wrap: anywhere; }
+@media (max-width: 42rem) {
+  .history.quotes .rank { display: block; min-width: 0; }
+  .history.quotes thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .history.quotes tbody { display: block; }
+  .history.quotes tr { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem 1rem; padding-block: 1rem; border-bottom: var(--rule); }
+  .history.quotes td { display: block; min-width: 0; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+  .history.quotes td::before { content: attr(data-label); display: block; color: var(--muted); font-size: .75rem; font-weight: 600; }
+  .history.quotes .delta { justify-content: flex-start; }
+}

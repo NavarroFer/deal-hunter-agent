@@ -2,7 +2,7 @@ import { House } from "lucide-react";
 import Link from "next/link";
 import { sitePaths, translator, type Locale } from "../../lib/i18n";
 
-export function SiteHeader({ locale, page }: { locale: Locale; page: "home" | "try" | "privacy" }) {
+export function SiteHeader({ locale, page }: { locale: Locale; page: "home" | "try" | "privacy" | "history" }) {
   const t = translator(locale);
   const paths = sitePaths(locale);
   const other = locale === "en" ? "es" : "en";
