@@ -1,3 +1,4 @@
+import { translator, type Locale } from "../../../lib/i18n";
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -14,7 +15,8 @@ const fail = (status: number, error: string) => NextResponse.json({ error }, { s
 
 type AgentPath = "/message" | "/api-comparison" | "/demo-comparison";
 
-async function forward(path: AgentPath, options: RequestInit = {}) {
+async function forward(path: AgentPath, locale: Locale, options: RequestInit = {}) {
+  const t = translator(locale);
   try {
     const upstream = await fetch(new URL(path, AGENT), {
       ...options,
@@ -28,24 +30,26 @@ async function forward(path: AgentPath, options: RequestInit = {}) {
       headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
     });
   } catch {
-    return fail(502, "El agente no respondió. Revisá que esté levantado y probá de nuevo.");
+    return fail(502, t("El agente no respondió. Revisá que esté levantado y probá de nuevo.", "The agent did not respond. Please try again."));
   }
 }
 
-export function GET() {
-  return forward("/demo-comparison");
+export function GET(request: NextRequest) {
+  return forward("/demo-comparison", request.nextUrl.searchParams.get("lang") === "en" ? "en" : "es");
 }
 
 export async function POST(request: NextRequest) {
+  const locale = request.nextUrl.searchParams.get("lang") === "en" ? "en" : "es";
+  const t = translator(locale);
   // Requiring JSON forces a CORS preflight, so other sites cannot send orders.
-  if (!request.headers.get("content-type")?.startsWith("application/json")) return fail(415, "Formato no admitido.");
+  if (!request.headers.get("content-type")?.startsWith("application/json")) return fail(415, t("Formato no admitido.", "Unsupported request format."));
   const body = await request.text();
-  if (Buffer.byteLength(body, "utf8") > 4_000_000) return fail(413, "El pedido es demasiado grande (máximo 4 MB).");
+  if (Buffer.byteLength(body, "utf8") > 4_000_000) return fail(413, t("El pedido es demasiado grande (máximo 4 MB).", "The request exceeds the 4 MB limit."));
 
   const stored = request.cookies.get(COOKIE)?.value;
   const session = stored && TOKEN.test(stored) ? stored : randomBytes(16).toString("base64url");
   const path = request.nextUrl.searchParams.get("mode") === "live" ? "/api-comparison" : "/message";
-  const response = await forward(path, {
+  const response = await forward(path, locale, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: COOKIE + "=" + session },
     body,
