@@ -104,6 +104,8 @@ Cuerpo para las operaciones POST:
 | `app/page.tsx` | Portada: arma `components/hero.tsx` y `components/sections.tsx` |
 | `app/components/client.tsx` | Botones de la portada (la confirmación ahí es una simulación) |
 | `app/probar/` | Subida de archivos, ranking y confirmación |
+| `app/probar/Account.tsx` | Login opcional con Google (Supabase Auth, desde el navegador). Comparar no depende de la sesión y el agente no la recibe |
+| `app/PrivacyPage.tsx` (`/privacidad` y `/en/privacy`) | Política de privacidad. Si cambia qué datos se guardan o a qué servicios van, actualizala |
 | `app/api/agent/route.ts` | Proxy hacia el agente |
 | `lib/data.ts` | Cifras del ejemplo que muestra la portada. Salen del puntaje real: si cambia la fórmula, hay que actualizarlas |
 | `app/globals.css` | Todo el estilo (tema Panel) |

@@ -4,7 +4,7 @@ export const translator = (locale: Locale) => (es: string, en: string) => locale
 export const numberLocale = (locale: Locale) => locale === "en" ? "en-US" : "es-AR";
 
 export function sitePaths(locale: Locale) {
-  return locale === "en" ? { home: "/en", try: "/en/probar" } : { home: "/", try: "/probar" };
+  return locale === "en" ? { home: "/en", try: "/en/probar", privacy: "/en/privacy" } : { home: "/", try: "/probar", privacy: "/privacidad" };
 }
 
 export function daysLabel(days: number, locale: Locale) {

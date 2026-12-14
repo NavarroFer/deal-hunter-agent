@@ -346,3 +346,6 @@ footer :focus-visible { outline-color: #fff; }
 
 .top-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 23rem) { .top-actions .btn { padding-inline: .6rem; } }
+
+.legal { max-width: 44rem; margin-inline: auto; padding: clamp(2rem, 4vw, 3.5rem) clamp(1rem, 4vw, 3rem) 5rem; }
+.legal h2 { margin: 2.5rem 0 .75rem; font-size: 1.35rem; }

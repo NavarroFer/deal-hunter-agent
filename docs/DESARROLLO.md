@@ -109,6 +109,7 @@ De la landing:
 | Variable | Para qué |
 | --- | --- |
 | `AGENT_API_URL` | A qué agente reenvía el proxy |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Login opcional con Google en `/probar`. En local van en `landing/.env.local`. Solo la clave publicable (`sb_publishable_…`), nunca la secreta: estas variables llegan al navegador. Ver [DESPLIEGUE.md](DESPLIEGUE.md) |
 | `NEXT_PUBLIC_AGENT_URL` | Perfil en ASI:One; cambia el botón secundario y el enlace «El agente» del final (sin la variable, va al perfil de Agentverse de `lib/data.ts`). Requiere volver a compilar |
 
 ## Flujo de trabajo

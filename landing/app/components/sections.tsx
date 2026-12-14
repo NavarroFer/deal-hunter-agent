@@ -1,4 +1,4 @@
-import { translator, type Locale } from "../../lib/i18n";
+import { sitePaths, translator, type Locale } from "../../lib/i18n";
 import { Check, FileSpreadsheet, FileText, Plus } from "lucide-react";
 import type { CSSProperties } from "react";
 import { agentProfileUrl, agentUrl, ars, pts, quantity, quotes, repoUrl, scoreWeights } from "../../lib/data";
@@ -161,6 +161,7 @@ export function Footer({ locale }: { locale: Locale }) {
   return (
     <footer>
       <span>{t("Deal Hunter Agent. Responde en español.", "Deal Hunter Agent.")}</span>
+      <a href={sitePaths(locale).privacy}>{t("Privacidad", "Privacy")}</a>
       <a href={repoUrl} target="_blank" rel="noreferrer">{t("Código en GitHub", "Source on GitHub")}</a>
     </footer>
   );

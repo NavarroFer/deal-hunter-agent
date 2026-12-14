@@ -2,6 +2,9 @@
 .try .lede, .try > h1 { margin-inline: auto; text-align: center; }
 .try > h1 { font-size: clamp(2.5rem, 6vw, 5rem); letter-spacing: -.04em; max-width: 16ch; }
 
+.account { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1rem; margin-top: 1.25rem; }
+.account p { margin: 0; overflow-wrap: anywhere; }
+
 .try-grid { gap: clamp(3rem, 7vw, 5rem); margin-top: 2.5rem; }
 .stage { position: relative; isolation: isolate; }
 .stage::before { content: ""; position: absolute; z-index: -1; inset: 38% calc(50% - 50vw) -2.5rem; background: var(--pop); transform: skewY(-5deg); }

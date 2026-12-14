@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { sitePaths, translator, type Locale } from "../../lib/i18n";
 
-export function SiteHeader({ locale, page }: { locale: Locale; page: "home" | "try" }) {
+export function SiteHeader({ locale, page }: { locale: Locale; page: "home" | "try" | "privacy" }) {
   const t = translator(locale);
   const paths = sitePaths(locale);
   const alternate = sitePaths(locale === "en" ? "es" : "en")[page];
