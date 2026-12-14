@@ -27,6 +27,9 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 export function SiteLayout({ children, locale }: { children: ReactNode; locale: Locale }) {
   return (
     <html lang={locale === "en" ? "en" : "es-AR"} className={manrope.variable}>
+      <head>
+        <script defer src="https://app.merryshipmas.com/u.js" data-project="deal-hunter-agent"></script>
+      </head>
       <body>{children}</body>
     </html>
   );

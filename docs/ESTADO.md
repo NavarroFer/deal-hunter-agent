@@ -4,6 +4,8 @@ Actualizá este archivo cuando cambie algo de acá.
 
 ## Hecho
 
+- La web carga el contador de Merry Shipmas en español e inglés. Después del merge, abrí producción en incógnito y verificá «Connected · live» en `/ms/build`.
+
 - Comparación, puntaje, confirmación y envío por Resend, con tests.
 - Función de feedback (`feedback:` en el chat, o `demo.py`).
 - Web publicada con `/probar` para PDF, Excel, CSV y texto. Un botón descarga `presupuestos-de-ejemplo.zip` (3 CSV y 2 PDF de `docs/`) para probar la carga. El zip es una copia: si cambian esos archivos, hay que rearmarlo.
