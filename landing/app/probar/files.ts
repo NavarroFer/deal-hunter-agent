@@ -1,3 +1,5 @@
+import { translator, type Locale } from "../../lib/i18n";
+
 // Turns what suppliers send into the attachments the agent reads. The agent takes
 // text, CSV and PDF, so Excel is converted to text here, in the browser.
 
@@ -12,11 +14,12 @@ const MIME_TYPES: Record<string, string> = { pdf: "application/pdf", csv: "text/
 export const extension = (name: string) => name.split(".").pop()!.toLowerCase();
 
 /** Why this file cannot be read, or "" when it can. */
-export function rejection(file: File): string {
+export function rejection(file: File, locale: Locale): string {
+  const t = translator(locale);
   const ext = extension(file.name);
   if (accept.split(",").includes(`.${ext}`)) return "";
-  if (ext === "xls") return `${file.name} es un Excel viejo. Guardalo como .xlsx y volvé a subirlo.`;
-  return `${file.name}: por ahora leo PDF, Excel (.xlsx), CSV, Markdown o texto.`;
+  if (ext === "xls") return t(`${file.name} es un Excel viejo. Guardalo como .xlsx y volvé a subirlo.`, `${file.name} uses an older Excel format. Save it as .xlsx and upload it again.`);
+  return t(`${file.name}: por ahora leo PDF, Excel (.xlsx), CSV, Markdown o texto.`, `${file.name}: supported formats are PDF, Excel (.xlsx), CSV, Markdown and text.`);
 }
 
 const LABEL = /:$|^(proveedor|[ií]tem|producto|cantidad|precio unitario|precio|total|moneda|iva|entrega|plazo|pago|forma de pago|condiciones de pago|validez|v[aá]lido hasta|e?-?mail)$/i;
@@ -38,28 +41,28 @@ function rowText(row: unknown[]): string {
   return cells.join(" | ");
 }
 
-async function excelText(file: File): Promise<string> {
+async function excelText(file: File, locale: Locale): Promise<string> {
   const { default: readExcel } = await import("read-excel-file/browser");
   try {
     const sheets = await readExcel(file);
     return sheets.flatMap((sheet) => sheet.data.map(rowText)).filter(Boolean).join("\n");
   } catch {
-    throw new Error(`No pude leer ${file.name}. Abrilo y volvé a guardarlo como .xlsx.`);
+    throw new Error(translator(locale)(`No pude leer ${file.name}. Abrilo y volvé a guardarlo como .xlsx.`, `Could not read ${file.name}. Open it and save it again as .xlsx.`));
   }
 }
 
-function base64(blob: Blob, name: string): Promise<string> {
+function base64(blob: Blob, name: string, locale: Locale): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-    reader.onerror = () => reject(new Error(`No pude leer ${name}.`));
+    reader.onerror = () => reject(new Error(translator(locale)(`No pude leer ${name}.`, `Could not read ${name}.`)));
     reader.readAsDataURL(blob);
   });
 }
 
-export async function attach(file: File): Promise<Attachment> {
+export async function attach(file: File, locale: Locale): Promise<Attachment> {
   const ext = extension(file.name);
-  const blob = ext === "xlsx" ? new Blob([await excelText(file)]) : file;
+  const blob = ext === "xlsx" ? new Blob([await excelText(file, locale)]) : file;
   const mime = MIME_TYPES[ext] || "text/plain";
-  return { name: file.name, mime, data: await base64(blob, file.name) };
+  return { name: file.name, mime, data: await base64(blob, file.name, locale) };
 }

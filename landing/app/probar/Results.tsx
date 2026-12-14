@@ -1,6 +1,8 @@
+import { daysLabel, numberLocale, translator, type Locale } from "../../lib/i18n";
+import { localizeResult, replyDetails, replyMessage } from "./resultCopy";
 import { Check, Send } from "lucide-react";
 import type { CSSProperties, Ref } from "react";
-import { ars, pts, weights } from "../../lib/data";
+import { ars, pts, scoreWeights } from "../../lib/data";
 import { UnitPrices, type UnitPriceMatrix } from "./UnitPrices";
 
 type Row = {
@@ -31,21 +33,13 @@ export type Reply = { text: string; status: string; data?: Ranking; pdf?: string
 // The agent and the landing name two of the score's parts differently.
 const PART = { precio: "precio", entrega: "plazo", pago: "pago", datos: "completitud" } as const;
 
-// Strips only paired markdown, so masked addresses (f***@dominio) and file_names survive.
-export const clean = (text: string) =>
-  text
-    .replace(/^### .*\n+/, "")
-    .replace(/(?<!\*)\*\*(?![*\s])([^*\n]+?)(?<!\s)\*\*(?!\*)/g, "$1")
-    .replace(/`([^`\n]+)`/g, "$1")
-    .replace(/^_(.+)_$/gm, "$1");
+export const money = (n: number, currency: string, locale: Locale) =>
+  currency === "ARS" ? ars(Math.round(n), locale) : currency + " " + n.toLocaleString(numberLocale(locale));
 
-export const money = (n: number, currency: string) =>
-  currency === "ARS" ? ars(Math.round(n)) : `${currency} ${n.toLocaleString("es-AR")}`;
-
-const delivery = (days: number | null) => (days === null ? "Entrega sin aclarar" : `Llega en ${days} días`);
 const order = (i: number) => ({ "--i": i }) as CSSProperties;
 
 export function Results({
+  locale,
   reply,
   data,
   busy,
@@ -55,6 +49,7 @@ export function Results({
   outcome,
   respond,
 }: {
+  locale: Locale;
   reply: Reply;
   data: Ranking;
   busy: "" | "compare" | "answer";
@@ -64,31 +59,34 @@ export function Results({
   outcome: Ref<HTMLDivElement>;
   respond: (word: "confirmo" | "cancelar") => void;
 }) {
+  const t = translator(locale);
+  const weights = scoreWeights(locale);
   const decided = reply.status !== "no_winner";
   const best = data.rows[0];
+  const orderDetails = answer ? replyDetails(answer, locale) : null;
   const noVat = new Set(data.unit_prices?.suppliers.filter((s) => s.iva_included === false).map((s) => s.name));
   const risks = data.rows.filter((r) => r.problems.length);
 
   return (
     <>
       <div className="verdict-head">
-        {reply.status === "demo" && <p className="demo-flag">Simulación con cinco presupuestos.</p>}
+        {reply.status === "demo" && <p className="demo-flag">{t("Simulación con cinco presupuestos.", "Simulation with five supplier quotes.")}</p>}
         <h2>
-          {decided ? <>Conviene <span className="hook">{data.winner}</span></> : "Ningún presupuesto se puede elegir"}
+          {decided ? <>{t("Conviene", "Recommended:")} <span className="hook">{data.winner}</span></> : t("Ningún presupuesto se puede elegir", "No quotes are eligible")}
         </h2>
         {decided && (
           <div className="stats">
-            <p><span>Total con IVA</span><strong>{money(best.total, data.currency)}</strong></p>
+            <p><span>{t("Total con IVA", "Total incl. VAT")}</span><strong>{money(best.total, data.currency, locale)}</strong></p>
             {data.saving > 0 && (
-              <p><span>Frente al más caro</span><strong>−{money(data.saving, data.currency)}</strong></p>
+              <p><span>{t("Frente al más caro", "Compared with the highest quote")}</span><strong>−{money(data.saving, data.currency, locale)}</strong></p>
             )}
-            <p><span>Entrega</span><strong>{best.delivery_days === null ? "?" : `${best.delivery_days} días`}</strong></p>
-            <p><span>Puntos sobre 100</span><strong>{pts(best.score)}</strong></p>
+            <p><span>{t("Entrega", "Delivery")}</span><strong>{best.delivery_days === null ? "?" : daysLabel(best.delivery_days, locale)}</strong></p>
+            <p><span>{t("Puntos sobre 100", "Score out of 100")}</span><strong>{pts(best.score, locale)}</strong></p>
           </div>
         )}
       </div>
 
-      <ol className="slips ranked" aria-label="Ranking de proveedores">
+      <ol className="slips ranked" aria-label={t("Ranking de proveedores", "Supplier rankings")}>
         {data.rows.map((row, i) => {
           const wins = decided && i === 0 && row.eligible;
           return (
@@ -99,13 +97,13 @@ export function Results({
             >
               <h3>{row.supplier}</h3>
               <p className="total">
-                Total <span className="roll"><strong>{money(row.total, data.currency)}</strong></span>
+                {t("Total", "Total")} <span className="roll"><strong>{money(row.total, data.currency, locale)}</strong></span>
               </p>
-              <p className="terms">{delivery(row.delivery_days)}. Pago: {row.payment || "sin aclarar"}.</p>
+              <p className="terms">{row.delivery_days === null ? t("Entrega sin aclarar", "Delivery not specified") : `${t("Llega en", "Arrives in")} ${daysLabel(row.delivery_days, locale)}`}. {t("Pago:", "Payment:")} {row.payment ? localizeResult(row.payment, locale) : t("sin aclarar", "not specified")}.</p>
               <p className="tags">
                 <span className={`tag ${wins ? "good" : row.eligible ? "" : "bad"}`}>
-                  {wins ? "Conviene: " : row.eligible ? `Puesto ${i + 1}: ` : "No puede ganar: "}
-                  {pts(row.score)} pts
+                  {wins ? t("Conviene: ", "Recommended: ") : row.eligible ? `${t("Puesto", "Rank")} ${i + 1}: ` : t("No puede ganar: ", "Ineligible: ")}
+                  {pts(row.score, locale)} pts
                 </span>
               </p>
               <div className="slip-actions">
@@ -119,11 +117,11 @@ export function Results({
                         onClick={() => respond("confirmo")}
                       >
                         {data.sendable
-                          ? busy === "answer" ? "Enviando…" : "Confirmar y enviar por mail"
-                          : busy === "answer" ? "Armando…" : "Descargar PDF de la orden"}
+                          ? busy === "answer" ? t("Enviando…", "Sending…") : t("Confirmar y enviar por mail", "Confirm and email order")
+                          : busy === "answer" ? t("Armando…", "Preparing…") : t("Descargar PDF de la orden", "Download purchase order PDF")}
                       </button>
                     )}
-                    {answer?.status === "sent" && <p className="hint">Orden enviada por mail.</p>}
+                    {answer?.status === "sent" && <p className="hint">{t("Orden enviada por mail.", "Order emailed.")}</p>}
                     {answer?.pdf && answer.pdf_name && (
                       <a
                         className="btn secondary small"
@@ -136,7 +134,7 @@ export function Results({
                   </>
                 )}
               </div>
-              {noVat.has(row.supplier) && <span className="stamp">Cotizó sin IVA</span>}
+              {noVat.has(row.supplier) && <span className="stamp">{t("Cotizó sin IVA", "Quoted excluding VAT")}</span>}
             </li>
           );
         })}
@@ -144,50 +142,50 @@ export function Results({
 
       {data.rows.every((r) => r.parts) && (
         <div className="card score-card">
-          <h3>De dónde salen los puntos</h3>
+          <h3>{t("De dónde salen los puntos", "How the scores break down")}</h3>
           <ul className="stacks">
             {data.rows.map((row, i) => (
               <li key={`${row.supplier}-${i}`}>
-                <span className="who">{row.supplier}<small>{money(row.total, data.currency)}</small></span>
+                <span className="who">{row.supplier}<small>{money(row.total, data.currency, locale)}</small></span>
                 <span
                   className="stack"
                   role="img"
-                  aria-label={weights.map((w) => `${w.label}: ${pts(row.parts![PART[w.key]])} de ${w.max}`).join(", ")}
+                  aria-label={weights.map((w) => `${w.label}: ${pts(row.parts![PART[w.key]], locale)} de ${w.max}`).join(", ")}
                 >
                   {weights.map((w) => (
                     <i key={w.key} className={w.key} style={{ "--p": `${row.parts![PART[w.key]]}%` } as CSSProperties} />
                   ))}
                 </span>
-                <b>{pts(row.score)}</b>
+                <b>{pts(row.score, locale)}</b>
               </li>
             ))}
           </ul>
           <dl className="legend">
             {weights.map((w) => (
               <div key={w.key}>
-                <dt><i className={w.key} aria-hidden="true" />{w.label} <span>hasta {w.max}</span></dt>
+                <dt><i className={w.key} aria-hidden="true" />{w.label} <span>{t("hasta", "up to")} {w.max}</span></dt>
                 <dd>{w.rule}</dd>
               </div>
             ))}
           </dl>
         </div>
       )}
-      {data.method?.startsWith("OpenAI · ") && <p className="hint">Lectura: {data.method}.</p>}
+      {data.method?.startsWith("OpenAI · ") && <p className="hint">{t("Lectura:", "Processed with:")} {data.method}.</p>}
 
       {data.unit_prices && data.unit_prices.items.length > 0 && (
         <div className="card sheet">
-          <UnitPrices matrix={data.unit_prices} currency={data.currency} />
+          <UnitPrices locale={locale} matrix={data.unit_prices} currency={data.currency} demo={reply.status === "demo"} />
         </div>
       )}
 
       {(risks.length > 0 || data.notes.length > 0) && (
         <div className="card sheet">
-          <h3>Faltantes y riesgos</h3>
+          <h3>{t("Faltantes y riesgos", "Missing details and risks")}</h3>
           <ul className="risks">
             {risks.map((r, i) => (
-              <li key={i}><strong>{r.supplier}</strong>: {r.problems.join("; ")}.</li>
+              <li key={i}><strong>{r.supplier}</strong>: {r.problems.map((problem) => localizeResult(problem, locale)).join("; ")}.</li>
             ))}
-            {data.notes.map((note) => <li key={note}>{note}</li>)}
+            {data.notes.map((note) => <li key={note}>{localizeResult(note, locale)}</li>)}
           </ul>
         </div>
       )}
@@ -195,10 +193,10 @@ export function Results({
       {reply.status === "awaiting_confirmation" && (
         <div className="order stage">
           <div className="card order-card">
-            <h3>{data.sendable ? "¿Confirmo" : "¿Armo"} la orden {data.sendable ? "" : "en PDF "}para {data.winner}?</h3>
-            <p>{data.delivery_note}</p>
+            <h3>{data.sendable ? t(`¿Confirmo la orden para ${data.winner}?`, `Send the purchase order to ${data.winner}?`) : t(`¿Armo la orden en PDF para ${data.winner}?`, `Prepare the purchase order PDF for ${data.winner}?`)}</h3>
+            <p>{data.delivery_note && localizeResult(data.delivery_note, locale)}</p>
             {!data.sendable && (
-              <p className="hint">El mail solo sale a direcciones autorizadas. El PDF te queda igual.</p>
+              <p className="hint">{t("El mail solo sale a direcciones autorizadas. El PDF te queda igual.", "Email is limited to approved recipients. You can still download the PDF.")}</p>
             )}
             <div className="actions">
               <button
@@ -208,8 +206,8 @@ export function Results({
                 onClick={() => respond("confirmo")}
               >
                 {data.sendable
-                  ? busy === "answer" ? "Enviando…" : "Confirmar y enviar la orden"
-                  : busy === "answer" ? "Armando…" : "Descargar PDF de la orden"}
+                  ? busy === "answer" ? t("Enviando…", "Sending…") : t("Confirmar y enviar la orden", "Confirm and send order")
+                  : busy === "answer" ? t("Armando…", "Preparing…") : t("Descargar PDF de la orden", "Download purchase order PDF")}
                 <Send aria-hidden="true" />
               </button>
               <button
@@ -218,7 +216,7 @@ export function Results({
                 disabled={busy !== "" || settled}
                 onClick={() => respond("cancelar")}
               >
-                Cancelar
+                {t("Cancelar", "Cancel")}
               </button>
             </div>
           </div>
@@ -228,12 +226,15 @@ export function Results({
         <div className="outcome chat card sheet" ref={outcome} tabIndex={-1}>
           <p className={`agent ${answer.status === "sent" || answer.status === "delivered" ? "sent" : answer.status === "send_failed" ? "bad" : ""}`}>
             <Check aria-hidden="true" />
-            <span>{clean(answer.text)}</span>
+            <span>{replyMessage(answer, locale)}</span>
           </p>
+          {orderDetails && (
+            <details className="hint"><summary>Original order details (Spanish)</summary><p>{orderDetails}</p></details>
+          )}
           {answer.pdf && answer.pdf_name && (
             <div className="actions">
               <a className="btn primary" download={answer.pdf_name} href={`data:application/pdf;base64,${answer.pdf}`}>
-                Descargar {answer.pdf_name}
+                {t("Descargar", "Download")} {answer.pdf_name}
               </a>
             </div>
           )}

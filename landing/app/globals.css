@@ -56,6 +56,7 @@ th, td { text-align: left; }
 .hero { position: relative; isolation: isolate; overflow: clip; display: grid; justify-items: center; gap: 2.5rem; text-align: center; padding: clamp(2rem, 4vw, 3rem) clamp(1.25rem, 5vw, 4rem) clamp(4rem, 8vw, 6rem); }
 .hero-copy { display: grid; justify-items: center; gap: 1.25rem; max-width: 64rem; }
 .hero-copy h1 { font-size: clamp(2.75rem, 6.6vw, 5.75rem); letter-spacing: -.04em; max-width: 15ch; }
+.hero-copy h1:lang(en) { font-size: clamp(1.95rem, 4.6vw, 4.375rem); max-width: 27ch; }
 .hook { display: block; width: fit-content; margin: .08em auto 0; padding: 0 .16em .08em; border-radius: .14em; background: linear-gradient(var(--pop), var(--pop)) no-repeat 0 0 / 100% 100%; }
 .hero-copy .actions { justify-content: center; margin-top: .5rem; }
 
@@ -342,3 +343,6 @@ footer :focus-visible { outline-color: #fff; }
 .unit-prices .lowest { background: var(--win); }
 /* The article name stays put while the suppliers scroll sideways. */
 .unit-prices th:first-child, .unit-prices td:first-child { position: sticky; left: 0; min-width: 8rem; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
+
+.top-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 23rem) { .top-actions .btn { padding-inline: .6rem; } }
