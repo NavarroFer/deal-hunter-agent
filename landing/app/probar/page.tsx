@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Footer } from "../components/sections";
+import { Account } from "./Account";
 import { TryAgent } from "./TryAgent";
 import "./probar.css";
 
@@ -21,6 +22,7 @@ export default function Page() {
       <main className="try">
         <h1>Probalo con <span className="hook">tus presupuestos</span></h1>
         <p className="lede">Es el agente real. Compara, elige y recién envía la orden si vos lo confirmás.</p>
+        <Account />
         <TryAgent />
       </main>
       <Footer />

@@ -22,6 +22,7 @@ Actualizá este archivo cuando cambie algo de acá.
 - Los archivos y los links de un mismo pedido se leen a la vez. La cotización de moneda se guarda 10 minutos y, si hay más de una, se piden juntas. Si el turno ya no tiene un segundo, no se llama al modelo.
 
 - Si el presupuesto dice que sus precios son con o sin IVA, lo decide el código leyendo el documento, no el modelo. Antes, con los cinco de ejemplo, ganaba Papelera Sur con su total sin IVA.
+- `/probar` tiene un botón opcional «Entrar con Google». Se compara igual sin cuenta. Falta configurar Google y Supabase, cargar las variables y correr el SQL de `clientes` (ver [DESPLIEGUE.md](DESPLIEGUE.md)). El 2026-12-14 Google todavía no estaba habilitado en Supabase. El histórico de presupuestos no existe.
 
 ## Comparación en vivo
 

@@ -16,7 +16,11 @@ Datos verificados el 2026-12-12.
 
 Los dos proyectos se publican desde GitHub.
 
-- **Web:** Root Directory `landing`, framework Next.js. No necesita variables.
+- **Web:** Root Directory `landing`, framework Next.js. No necesita variables para funcionar.
+- **Login con Google (opcional):** `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` en el proyecto de la web. Sin las dos, el botón no aparece. Cargalas **después** de habilitar Google en Supabase (si no, el botón lleva a un error) y volvé a publicar: se leen al compilar.
+  1. En Google Cloud, un cliente OAuth web con `https://<proyecto>.supabase.co/auth/v1/callback` como URI de redirección, y la app publicada «En producción» (en «Testing» solo entran los usuarios de prueba).
+  2. En Supabase, Authentication: habilitar el proveedor Google con ese Client ID y secreto, y en URL Configuration agregar `https://deal-hunter-agent.vercel.app/probar` y `http://localhost:3000/probar`.
+  3. Para la tabla de clientes, correr [`supabase/migrations/20261214000000_clientes.sql`](../supabase/migrations/20261214000000_clientes.sql) en el SQL Editor.
 - **Agente:** publica `fetch-agent/`, con la configuración de `fetch-agent/vercel.json`. Instala solo `api/requirements.txt`: si el agente importa una librería nueva, hay que sumarla también ahí. Las variables se cargan en el panel del proyecto.
 - Un build del agente puede figurar como `Canceled by Ignored Build Step` cuando el cambio no lo toca. Es esperable.
 
