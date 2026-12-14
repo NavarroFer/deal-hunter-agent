@@ -345,8 +345,22 @@ footer :focus-visible { outline-color: #fff; }
 /* The article name stays put while the suppliers scroll sideways. */
 .unit-prices th:first-child, .unit-prices td:first-child { position: sticky; left: 0; min-width: 8rem; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
 
-.top-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
-@media (max-width: 23rem) { .top-actions .btn { padding-inline: .6rem; } }
+.top-actions { display: flex; flex: none; align-items: center; gap: .5rem; }
+.top-actions .btn { white-space: nowrap; }
+.btn.home-btn { width: 2.75rem; padding: 0; }
+.btn.home-btn svg { width: 1.25rem; height: 1.25rem; margin: 0; }
+.lang-short { display: none; }
+@media (max-width: 30rem) {
+  .lang-long { display: none; }
+  .lang-short { display: inline; }
+  .top-actions .lang-switch { width: 2.75rem; padding: 0; }
+}
+@media (max-width: 23rem) {
+  .top { gap: .5rem; padding-left: .9rem; }
+  .brand { font-size: 1.15rem; }
+  .brand::before { width: 1.75rem; height: 1.75rem; margin-right: .4rem; }
+  .top-actions .btn.primary { padding-inline: .8rem; }
+}
 
 .legal { max-width: 44rem; margin-inline: auto; padding: clamp(2rem, 4vw, 3.5rem) clamp(1rem, 4vw, 3rem) 5rem; }
 .legal h2 { margin: 2.5rem 0 .75rem; font-size: 1.35rem; }
