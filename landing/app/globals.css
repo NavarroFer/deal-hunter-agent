@@ -342,3 +342,6 @@ footer :focus-visible { outline-color: #fff; }
 .unit-prices .lowest { background: var(--win); }
 /* The article name stays put while the suppliers scroll sideways. */
 .unit-prices th:first-child, .unit-prices td:first-child { position: sticky; left: 0; min-width: 8rem; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
+
+.top-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 23rem) { .top-actions .btn { padding-inline: .6rem; } }

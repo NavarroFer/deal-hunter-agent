@@ -1,3 +1,5 @@
+import { numberLocale, type Locale } from "./i18n";
+
 // Output of fetch-agent's own scoring (quotes.evaluate) for the bundled A4 example.
 // Supplier names are fictitious. Re-run the agent before changing any figure.
 
@@ -30,8 +32,20 @@ export const weights = [
   { key: "datos", label: "Datos completos", max: 10, rule: "Si el presupuesto dice todo lo que tiene que decir." },
 ] as const;
 
-export const ars = (n: number) => `$${n.toLocaleString("es-AR")}`;
-export const pts = (n: number) => n.toLocaleString("es-AR", { minimumFractionDigits: 1 });
+const englishWeights = [
+  { label: "Price", rule: "Total including VAT, in the same currency." },
+  { label: "Delivery", rule: "How soon the order will arrive." },
+  { label: "Payment", rule: "How much time you have to pay." },
+  { label: "Completeness", rule: "Whether the quote includes the information needed to decide." },
+];
+
+export const scoreWeights = (locale: Locale) =>
+  locale === "en" ? weights.map((weight, index) => ({ ...weight, ...englishWeights[index] })) : weights;
+
+export const ars = (n: number, locale: Locale = "es") =>
+  (locale === "en" ? "ARS " : "$") + n.toLocaleString(numberLocale(locale));
+export const pts = (n: number, locale: Locale = "es") =>
+  n.toLocaleString(numberLocale(locale), { minimumFractionDigits: 1 });
 
 export const repoUrl = "https://github.com/NavarroFer/deal-hunter-agent";
 export const agentUrl = process.env.NEXT_PUBLIC_AGENT_URL ?? "";

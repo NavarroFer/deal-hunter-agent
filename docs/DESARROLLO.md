@@ -55,6 +55,17 @@ Luego abrí `/probar`. **Ver demo con 5 presupuestos** trae el resultado precarg
 
 Para abrir la landing desde la red local, indicá el hostname o la IP, sin puerto, en `NEXT_ALLOWED_DEV_ORIGIN` dentro de `landing/.env.local` y reiniciá Next.js. Esto habilita HMR y los demás recursos de desarrollo para ese host.
 
+### Idiomas de la web
+
+La portada y la comparación están en español en `/` y `/probar`, y en inglés en
+`/en` y `/en/probar`. El selector abre la misma pantalla en el otro idioma. Las
+dos rutas comparten los componentes, el proxy de la API y el ranking. Al cambiar
+de idioma se abre una página nueva, así que conviene hacerlo antes de cargar archivos.
+
+El idioma ajusta la presentación de montos y puntajes. La moneda de comparación
+se elige por separado. Los documentos del proveedor, los PDF de orden y los
+detalles originales del agente pueden seguir en español.
+
 ## Tests
 
 ```bash
