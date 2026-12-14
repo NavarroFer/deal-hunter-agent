@@ -109,6 +109,7 @@ Cuerpo para las operaciones POST:
 | `app/api/agent/route.ts` | Proxy hacia el agente |
 | `lib/data.ts` | Cifras del ejemplo que muestra la portada. Salen del puntaje real: si cambia la fórmula, hay que actualizarlas |
 | `app/globals.css` | Todo el estilo (tema Panel) |
+| `public/logo.svg` | Logo (`logo.png` es la versión de 1024 px). `app/icon.svg` es la variante gruesa para la pestaña y `app/apple-icon.png`, la de iOS |
 
 El contexto de producto está en [`landing/PRODUCT.md`](../landing/PRODUCT.md).
 

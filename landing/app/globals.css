@@ -30,7 +30,8 @@ th, td { text-align: left; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .top { position: sticky; top: .75rem; z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: .75rem clamp(.75rem, 3vw, 2rem) 0; padding: .6rem .6rem .6rem 1.5rem; background: var(--surface); border-radius: 999px; box-shadow: 0 10px 30px -18px rgb(24 24 27 / .4); }
-.brand { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 800; font-size: 1.35rem; letter-spacing: -.035em; text-decoration: none; }
+.brand::before { content: ""; flex: none; width: 2rem; height: 2rem; margin-right: .5rem; background: url("/logo.svg") center / contain no-repeat; }
+.brand { display: inline-flex; align-items: center; white-space: nowrap; min-height: 2.75rem; font-weight: 800; font-size: 1.35rem; letter-spacing: -.035em; text-decoration: none; }
 .top nav { display: flex; gap: 1.5rem; font-weight: 600; font-size: .95rem; }
 .top nav a { text-decoration: none; }
 .top nav a:hover { text-decoration: underline; }
