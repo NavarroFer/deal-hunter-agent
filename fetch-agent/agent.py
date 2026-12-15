@@ -35,6 +35,7 @@ import deal_hunter
 import feedback
 from fetch_users_ping import track_shipmas_user
 from llm_client import resolve_llm_config
+from people import record_person
 
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(name)s: %(message)s")
 LOGGER = logging.getLogger("shipmas.fetch_agent")
@@ -423,6 +424,7 @@ def create_uagent():
 
         # 3. Non-blocking Merry Shipmas usage ping (only for real user text messages)
         track_shipmas_user(sender)
+        record_person(sender)
         ctx.logger.info("Handling inbound text (%d chars)", len(user_text))
 
         # 4. Run specialist workflow under the hard <15s SLA guard

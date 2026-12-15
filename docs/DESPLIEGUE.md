@@ -80,6 +80,16 @@ No hay otra variable de destino que cambiar ni un proyecto viejo que apagar.
 
 Desde el 2026-12-14 el agente está registrado en el team `deal-hunter-mdp` como [@deal-hunter-mdp](https://asi1.ai/ai/agent1qduwkeg4zpedpqne5wjppl25cuh7sxlp6uy7k7k3jwvwxgq2pp9kczafyrs), dirección `agent1qduwkeg4zpedpqne5wjppl25cuh7sxlp6uy7k7k3jwvwxgq2pp9kczafyrs`, y corre en el sandbox `deal-hunter-mdp` sin mailbox (usa `AGENT_ENDPOINT`). El agente personal `@deal-hunter` (`agent1qvm…`) es el anterior.
 
+## Cuántas personas usaron el agente
+
+Desde que se publica `people.py`, el servidor del agente guarda un código por cada persona que le escribe por chat (incluye las pruebas del team). Para contarlas, con la CLI de Luxor:
+
+```bash
+luxor sandbox exec --session "$LUXOR_SESSION_ID" --timeout 1m -c 'cat /home/tenki/app/people.txt 2>/dev/null | wc -l'
+```
+
+`LUXOR_SESSION_ID` es la variable del repo (Settings > Secrets and variables > Actions). Si se cambia `AGENT_SEED`, cada persona vuelve a contarse.
+
 ## Verificar después de publicar
 
 1. En `/probar`, **Ver demo con 5 presupuestos** muestra el ranking precargado (ganador esperado: OfiMax). Para probar el análisis en vivo, adjuntá dos cotizaciones de `docs/` y tocá **Comparar presupuestos**.

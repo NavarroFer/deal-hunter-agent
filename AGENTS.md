@@ -27,7 +27,7 @@ Leé, en este orden:
 ## Antes de dar algo por terminado
 
 ```bash
-cd fetch-agent && .venv/bin/python -m unittest test_smoke test_feedback
+cd fetch-agent && .venv/bin/python -m unittest test_smoke test_feedback test_people
 cd landing && npm run build
 ```
 
