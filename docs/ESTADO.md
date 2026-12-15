@@ -44,12 +44,13 @@ Ya está en `main`; falta probarla en la versión publicada.
 
 - **El estado vive en memoria.** Órdenes pendientes y límites de envío se pierden al reiniciar. En Vercel puede haber varias instancias, así que un `confirmo` podría caer en una que no tiene la orden y responder «No hay ninguna orden pendiente». Esto sale de leer el código; no está reproducido.
 - **«To: ASI:One» no es el agente.** ASI:One puede contestar sin pasarle el mensaje. En ese caso no hay mail y el log no tiene `Handling inbound text`. Para enviar hay que escribirle al agente, por «Chat with Agent» o el @handle. El 2026-12-12, a las 16:55:47 UTC, el log registró `Handling inbound text (515 chars)` y nada más. El «confirmo» de las 16:58 UTC no dejó línea. El proceso era el mismo desde las 16:36:33 UTC y no había otro `agent.py` en el sandbox. La frase que mostró el chat no está en este código.
-- **PDF largos:** cada archivo se corta en 6.000 caracteres y al modelo llegan 12.000.
+- **Catálogos adjuntos en ASI:One.** Hasta 10 MB por PDF y 80.000 caracteres de texto extraído por comparación, incluido el mensaje. Una lista mayorista de unas 13 páginas con tablas puede superar ese tope. Los documentos enviados mediante enlaces HTTPS usan el lector anterior.
 - **Posible conteo doble:** un archivo con un título como «Presupuesto N° 1» podría contarse como dos presupuestos (`split_message`). Visto en el código, sin probar.
 - **La portada es ilustrativa:** el dashboard y su botón «Confirmar orden» no envían nada.
 
 ## Pendiente
 
+- [ ] **Comparar catálogos completos de proveedores de almacén en ASI:One.** Leer cada PDF por bloques, reunir los artículos por proveedor y comparar productos equivalentes por precio unitario con IVA. La prueba de aceptación es adjuntar dos listas de unas 13 páginas en un solo mensaje, aunque superen el límite actual de texto, y comprobar que el resultado incluya productos de la última página de ambas listas.
 - [ ] **Guardar las órdenes pendientes en Supabase**, para que un `confirmo` no se pierda entre reinicios o instancias. El proyecto ya existe (`deal hunter db`). Al 2026-12-14 la conexión responde y el esquema `public` no tiene tablas, vistas ni funciones. El código todavía no lo usa. Para arrancar:
   - Pedir acceso al proyecto y poner `SUPABASE_URL` y `SUPABASE_SECRET_KEY` en `fetch-agent/.env`. La clave va solo en el servidor: nunca en el repo ni en una variable `NEXT_PUBLIC_`.
   - Propuesta, a confirmar: una tabla con remitente, orden y vencimiento a los 30 minutos, con RLS activado y sin políticas. El cambio va en `fetch-agent/deal_hunter.py` (`_pending`), y sin las variables tiene que seguir funcionando en memoria.
