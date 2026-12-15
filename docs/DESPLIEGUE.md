@@ -95,7 +95,14 @@ luxor sandbox exec --session "$LUXOR_SESSION_ID" --timeout 1m -c 'cat /home/tenk
 1. En `/probar`, **Ver demo con 5 presupuestos** muestra el ranking precargado (ganador esperado: OfiMax). Para probar el análisis en vivo, adjuntá dos cotizaciones de `docs/` y tocá **Comparar presupuestos**.
 2. La Action «Deploy del agente a Luxor» terminó en verde.
 3. El agente responde en ASI:One en menos de 15 segundos. La confirmación hay que mandarla al agente («Chat with Agent» o el @handle). «To: ASI:One» puede contestar sin llamarlo, y en ese caso no sale el mail.
-4. En un chat directo con el agente, adjuntá `presupuesto-insumos-atlantico.pdf` y `presupuesto-distribuidora-norte.csv` de `docs/`. Pedile que compare: tiene que leer ambos y devolver el ranking. Respondé `cancelar` si queda una orden pendiente.
+4. En un chat directo con el agente, adjuntá `presupuesto-insumos-atlantico.pdf` y `presupuesto-distribuidora-norte.csv` de `docs/`. Confirmá que ambos aparezcan en el ranking. Repetí la prueba con una planilla XLS y una cotización PNG de prueba. Si el agente sigue leyendo, escribí `estado`. Respondé `cancelar` si queda una orden pendiente.
+5. Para investigar un error de descarga, mirá `journalctl -u deal-hunter-team -n 100 --no-pager` en `deal-hunter-mdp`. La descarga de adjuntos registra el código HTTP cuando Agentverse lo devuelve.
+
+### Adjuntos en ASI:One
+
+Cada cotización se adjunta como un archivo. El agente admite de dos a cinco por comparación: PDF, XLS, XLSX, CSV y PNG. Lee las páginas y las hojas dentro de un límite de 10 MB por archivo y 80.000 caracteres de texto en total. El texto extraído se interpreta con `OPENAI_API_KEY`. Los PNG y los PDF escaneados usan OCR con `LLAMA_CLOUD_API_KEY`.
+
+Las listas con precios unitarios y sin cantidades se comparan por artículo con IVA. Para preparar una orden se necesitan cotizaciones con cantidades. Revisá la prueba desde otra cuenta de ASI:One antes de anunciar los formatos en el perfil público.
 
 ## Volver atrás
 

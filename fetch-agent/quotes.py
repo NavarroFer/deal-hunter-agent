@@ -276,7 +276,9 @@ def requested_quantity(need: str) -> float | None:
     return parse_amount(found.group(1)) if found else None
 
 
-def quotes_from_model(content: str, source_text: str, documents: list[str] = ()) -> list[Quote]:
+def quotes_from_model(
+    content: str, source_text: str, documents: list[str] = (), *, max_items: int | None = 20,
+) -> list[Quote]:
     """Validate the model's JSON. Amounts and emails are checked against the user's text.
 
     `documents` holds one text per quote. What a document says about VAT beats the model.
@@ -321,7 +323,7 @@ def quotes_from_model(content: str, source_text: str, documents: list[str] = ())
         iva = row.get("iva_included")
         quotes.append(Quote(
             supplier=text(row.get("supplier"))[:80],
-            items=items[:20],
+            items=items[:max_items],
             total=total,
             currency=currency_of(text(row.get("currency"))),
             iva_included=iva if isinstance(iva, bool) else None,

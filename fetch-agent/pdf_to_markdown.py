@@ -29,28 +29,34 @@ def parse_pdf(
     return markdown + "\n"
 
 
-def parse_uploaded_pdf(filename: str, data: bytes) -> str:
-    """Run the PDF-to-Markdown skill for an attachment without storing it on disk."""
+def parse_uploaded_document(filename: str, data: bytes, mime: str, *, poll_timeout: float = 100.0) -> str:
+    """Convert a PDF or image to Markdown, including text recovered by OCR."""
     api_key = os.getenv("LLAMA_CLOUD_API_KEY", "").strip()
     if not api_key:
-        raise ValueError("Falta LLAMA_CLOUD_API_KEY en fetch-agent/.env.")
+        raise ValueError("Falta configurar LLAMA_CLOUD_API_KEY para leer el archivo con OCR.")
     try:
         from llama_cloud import LlamaCloud
     except ImportError as exc:
         raise ValueError("Instalá llama-cloud desde fetch-agent/requirements.txt.") from exc
 
+    suffix = ".png" if mime == "image/png" else ".pdf"
     name = Path(filename).name
-    if not name.lower().endswith(".pdf"):
-        name += ".pdf"
+    if not name.lower().endswith(suffix):
+        name += suffix
     try:
         with LlamaCloud(api_key=api_key, timeout=35.0, max_retries=0) as client:
-            return parse_pdf(client, (name, data, "application/pdf"), poll_timeout=180.0)
+            return parse_pdf(client, (name, data, mime), poll_timeout=poll_timeout)
     except ValueError:
         raise
     except Exception as exc:
         status = getattr(exc, "status_code", None)
         detail = f"HTTP {status}" if status is not None else type(exc).__name__
-        raise ValueError(f"No pude convertir el PDF con LlamaParse ({detail}).") from exc
+        kind = "PDF" if mime == "application/pdf" else "PNG"
+        raise ValueError(f"No pude convertir el {kind} con LlamaParse ({detail}).") from exc
+
+
+def parse_uploaded_pdf(filename: str, data: bytes) -> str:
+    return parse_uploaded_document(filename, data, "application/pdf", poll_timeout=180.0)
 
 
 def main() -> int:
