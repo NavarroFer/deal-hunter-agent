@@ -450,24 +450,84 @@ class AgentTests(_Base):
             ("application/pdf", (docs / "presupuesto-insumos-atlantico.pdf").read_bytes()),
             ("text/csv", (docs / "presupuesto-distribuidora-norte.csv").read_bytes()),
         ]
-        messages = [
-            ResourceContent(resource_id=uuid4(), resource=Resource(uri="agent-storage://fixture", metadata={}))
-            for _ in files
-        ]
-        responses = [
-            Mock(status_code=200, **{"json.return_value": {
-                "mime_type": mime, "contents": base64.b64encode(body).decode("ascii"),
-            }})
-            for mime, body in files
-        ]
-        with patch("uagents_core.storage.requests.get", side_effect=responses) as download:
+        asset_ids = [uuid4() for _ in files]
+        messages = [ResourceContent(
+            resource_id=uuid4(),
+            resource=Resource(uri=f"agent-storage://https://agentverse.ai/v1/storage/{asset_id}", metadata={}),
+        ) for asset_id in asset_ids]
+        responses = {
+            f"https://agentverse.ai/v1/storage/assets/{asset_id}/contents/":
+                Mock(status_code=200, **{"json.return_value": {
+                    "mime_type": mime, "contents": base64.b64encode(body).decode("ascii"),
+                }})
+            for asset_id, (mime, body) in zip(asset_ids, files)
+        }
+        with patch("uagents_core.storage.requests.get", side_effect=lambda **kw: responses[kw["url"]]) as download:
             loaded = agent._attachment_loader(Identity.generate(), messages)()
 
         self.assertEqual([(mime, body) for _, mime, body in loaded], files)
         self.assertEqual(download.call_count, 2)
-        for call, item in zip(download.call_args_list, messages):
-            self.assertEqual(call.kwargs["url"], f"https://agentverse.ai/v1/storage/assets/{item.resource_id}/contents/")
+        self.assertCountEqual([call.kwargs["url"] for call in download.call_args_list], responses)
+        for call in download.call_args_list:
             self.assertTrue(call.kwargs["headers"]["Authorization"].startswith("Agent attr:"))
+
+    def test_attachment_error_reports_http_status_without_private_body(self) -> None:
+        from uagents_core.contrib.protocols.chat import Resource, ResourceContent
+        from uagents_core.identity import Identity
+
+        message = ResourceContent(resource_id=uuid4(), resource=Resource(uri="agent-storage://fixture", metadata={}))
+        denied = Mock(status_code=403, text="private storage response")
+        with patch("uagents_core.storage.requests.get", return_value=denied), self.assertLogs(agent.LOGGER) as logs:
+            result = deal_hunter.run(
+                "Compará", sender="fixture", load_attachments=agent._attachment_loader(Identity.generate(), [message]),
+                chat_documents=True,
+            )
+        self.assertIn("HTTP 403", result["text"])
+        self.assertIn("HTTP 403", "\n".join(logs.output))
+        self.assertNotIn("private storage response", result["text"] + "\n".join(logs.output))
+
+    def test_downloads_asi_attachment_from_resource_metadata(self) -> None:
+        from uagents_core.contrib.protocols.chat import Resource, ResourceContent
+        from uagents_core.identity import Identity
+
+        path = "/fetch-ai/raw/upload/v123/chat-images/fixture.csv"
+        message = ResourceContent(resource_id=uuid4(), resource=Resource(
+            uri="agent-storage://fixture", metadata={
+                "url": "https://res.cloudinary.com" + path, "filename": "proveedor.csv",
+            },
+        ))
+        content = b"Producto,Precio\nCinta,900\n"
+        response = Mock(status=200, headers={"Content-Type": "text/csv"})
+        response.read1.side_effect = [content, b""]
+        with (
+            patch("quote_sources._PublicHTTPSConnection") as connect,
+            patch("uagents_core.storage.ExternalStorage.download") as storage,
+        ):
+            connect.return_value.getresponse.return_value = response
+            loaded = agent._attachment_loader(Identity.generate(), [message])()
+        self.assertEqual(loaded, [("proveedor.csv", "text/csv", content)])
+        connect.assert_called_once_with("res.cloudinary.com", timeout=10.0)
+        connect.return_value.request.assert_called_once_with("GET", path)
+        storage.assert_not_called()
+
+    def test_asi_attachment_download_rejects_other_destinations_and_redirects(self) -> None:
+        import quote_sources
+
+        with patch("quote_sources._PublicHTTPSConnection") as connect:
+            for url in (
+                "https://res.cloudinary.com.evil.example/fetch-ai/raw/upload/file.csv",
+                "https://res.cloudinary.com/other-account/raw/upload/file.csv",
+                "https://res.cloudinary.com/fetch-ai/raw/upload/../fetch/file.csv",
+            ):
+                with self.assertRaises(quote_sources.QuoteDownloadError):
+                    quote_sources.download_asi_attachment(url)
+            connect.assert_not_called()
+
+            response = Mock(status=302, headers={"Location": "https://other.example/file.csv"})
+            connect.return_value.getresponse.return_value = response
+            with self.assertRaisesRegex(quote_sources.QuoteDownloadError, "HTTP 302"):
+                quote_sources.download_asi_attachment("https://res.cloudinary.com/fetch-ai/raw/upload/test.csv")
+            connect.assert_called_once()
 
     def test_telemetry_hashes_the_sender(self) -> None:
         os.environ["MS_USERS_ENDPOINT"] = f"{self.mock.url}/api/v1/public/users"

@@ -19,6 +19,7 @@ import logging
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Awaitable, Callable, Sequence
@@ -33,6 +34,7 @@ except ImportError:
 
 import deal_hunter
 import feedback
+import quote_sources
 from fetch_users_ping import track_shipmas_user
 from llm_client import resolve_llm_config
 from people import record_person
@@ -213,6 +215,7 @@ async def run_specialist_task(
     sender: str,
     load_attachments: Callable[[], list] | None = None,
     sla_seconds: float = 15.0,
+    chat_documents: bool = False,
 ) -> dict:
     """The agent's specialist work: Deal Hunter, plus the 'feedback:' fix list."""
     body = feedback.match_command(user_text)
@@ -231,6 +234,7 @@ async def run_specialist_task(
         sender=sender,
         load_attachments=load_attachments,
         budget_seconds=max(sla_seconds - 1.5, 1.0),
+        chat_documents=chat_documents,
     )
 
 
@@ -329,22 +333,123 @@ async def handle_user_query(
         )
 
 
+_ASSET_URI = re.compile(
+    r"agent-storage://(?:https://)?agentverse\.ai/v[12]/storage/(?:assets/)?"
+    r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:/contents)?/?",
+    re.IGNORECASE,
+)
+_STORAGE_HTTP = re.compile(r"^Download failed: ([1-5]\d\d)(?:[,\s]|$)")
+_MAX_DOCUMENT_JOBS = 8
+_DOCUMENT_RESULT_TTL = 600.0
+DocumentJobs = dict[str, tuple[asyncio.Task[str], float]]
+
+
 def _attachment_loader(identity, items: list) -> Callable[[], list]:
-    """Download chat attachments from Agentverse storage (never from a URL sent in the chat)."""
+    """Resolve ASI:One upload URLs and Agentverse storage references."""
+    def download(number, item, storage):
+        resource = item.resource
+        metadata = resource.metadata or {}
+        filename = metadata.get("filename") or metadata.get("name")
+        mime_hint = metadata.get("mime_type") or ""
+
+        def from_asi(url):
+            try:
+                name, mime, raw = quote_sources.download_asi_attachment(url)
+            except quote_sources.QuoteDownloadError as exc:
+                LOGGER.warning("ASI:One attachment download failed attachment=%d reason=%s", number, exc)
+                raise quote_sources.QuoteDownloadError(f"Adjunto {number}: {exc}") from None
+            return filename or name, mime_hint or mime, raw
+
+        candidates = [resource.uri, *(metadata.get(key) for key in ("url", "uri", "source", "image_url"))]
+        for candidate in candidates:
+            if quote_sources.is_asi_attachment(candidate):
+                return from_asi(candidate)
+
+        match = _ASSET_URI.fullmatch(resource.uri)
+        asset_id = match.group(1) if match else str(item.resource_id)
+        try:
+            data = storage.download(asset_id)
+        except RuntimeError as exc:
+            match = _STORAGE_HTTP.match(str(exc))
+            cause = f"HTTP {match.group(1)}" if match else type(exc).__name__
+            LOGGER.warning("Agentverse attachment download failed attachment=%d cause=%s", number, cause)
+            raise quote_sources.QuoteDownloadError(
+                f"No pude descargar el adjunto {number} de Agentverse ({cause}). Volvé a adjuntarlo."
+            ) from None
+
+        contents = data.get("contents")
+        if not contents and quote_sources.is_asi_attachment(data.get("reference")):
+            return from_asi(data["reference"])
+        if not isinstance(contents, str) or not contents:
+            raise quote_sources.QuoteDownloadError(
+                f"Agentverse devolvió el adjunto {number} sin contenido descargable."
+            )
+        if len(contents) > ((quote_sources.MAX_DOCUMENT_BYTES + 2) // 3) * 4:
+            raise quote_sources.QuoteDownloadError(f"El adjunto {number} supera los 10 MB.")
+        try:
+            raw = base64.b64decode(contents, validate=True)
+        except ValueError:
+            raise quote_sources.QuoteDownloadError(f"El adjunto {number} llegó dañado.") from None
+        if len(raw) > quote_sources.MAX_DOCUMENT_BYTES:
+            raise quote_sources.QuoteDownloadError(f"El adjunto {number} supera los 10 MB.")
+        name = data.get("name") or filename
+        name = re.split(r"[/\\]", str(name or f"Adjunto {number}"))[-1][:140]
+        mime = str(data.get("mime_type") or mime_hint)
+        return name, mime, raw
 
     def load() -> list:
         from uagents_core.config import AgentverseConfig
         from uagents_core.storage import ExternalStorage
 
-        # uagents-core 0.4.12 looks for the removed storage_endpoint by default.
+        if len(items) > 5:
+            raise quote_sources.QuoteDownloadError("Adjuntá hasta cinco presupuestos por comparación.")
         storage = ExternalStorage(identity=identity, storage_url=AgentverseConfig().storage_api)
-        files = []
-        for number, item in enumerate(items[:5], start=1):
-            data = storage.download(str(item.resource_id))
-            files.append((f"#{number}", data.get("mime_type", ""), base64.b64decode(data["contents"])))
-        return files
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            futures = [pool.submit(download, number, item, storage)
+                       for number, item in enumerate(items, 1)]
+            return [future.result() for future in futures]
 
     return load
+
+
+async def _chat_document_reply(jobs: DocumentJobs, user_text: str, sender: str,
+                               load_attachments: Callable[[], list] | None) -> str:
+    """Keep a slow comparison available for the next chat turn."""
+    now = time.monotonic()
+    for key, (task, started) in list(jobs.items()):
+        if task.done() and now - started > _DOCUMENT_RESULT_TTL:
+            jobs.pop(key)
+
+    if sender in jobs:
+        task, _ = jobs[sender]
+    else:
+        if load_attachments is None:
+            return present_chat_reply("El resultado venció. Volvé a adjuntar los archivos.")
+        if sum(not task.done() for task, _ in jobs.values()) >= _MAX_DOCUMENT_JOBS:
+            return present_chat_reply("Hay varias comparaciones en curso. Probá de nuevo en unos segundos.")
+        task = asyncio.create_task(_run_chat_document_job(user_text, sender, load_attachments))
+        jobs[sender] = task, now
+        await asyncio.wait({task}, timeout=min(_float_env("AGENT_SLA_SECONDS", 15.0), 12.0))
+
+    if not task.done():
+        return present_chat_reply(
+            "Estoy leyendo los archivos. Escribí «estado» en unos segundos para ver el resultado."
+        )
+
+    jobs.pop(sender)
+    return present_chat_reply(task.result())
+
+
+async def _run_chat_document_job(user_text: str, sender: str, load_attachments) -> str:
+    try:
+        result = await run_specialist_task(
+            user_text, sender=sender, load_attachments=load_attachments, chat_documents=True,
+        )
+    except Exception as exc:
+        LOGGER.error("Chat document comparison failed error=%s", type(exc).__name__)
+        return "No pude completar la comparación de estos archivos. Volvé a intentarlo."
+    log_request_outcome(result)
+    return result["text"]
 
 
 def create_uagent():
@@ -390,6 +495,7 @@ def create_uagent():
     )
 
     chat_proto = Protocol(spec=chat_protocol_spec)
+    document_jobs: DocumentJobs = {}
 
     @chat_proto.on_message(ChatMessage)
     async def on_chat_message(ctx: Context, sender: str, msg: ChatMessage):
@@ -427,15 +533,20 @@ def create_uagent():
         record_person(sender)
         ctx.logger.info("Handling inbound text (%d chars)", len(user_text))
 
-        # 4. Run specialist workflow under the hard <15s SLA guard
+        # 4. Respond promptly. Larger document jobs can finish after this turn.
         order_files: list[dict[str, bytes | str]] = []
-        reply_text = await handle_user_query(
-            user_text,
-            sender=sender,
-            track_usage=False,  # Already tracked in step 3
-            load_attachments=_attachment_loader(ctx.agent.identity, files) if files else None,
-            order_files=order_files,
-        )
+        if files or sender in document_jobs:
+            reply_text = await _chat_document_reply(
+                document_jobs, user_text, sender,
+                _attachment_loader(ctx.agent.identity, files) if files else None,
+            )
+        else:
+            reply_text = await handle_user_query(
+                user_text,
+                sender=sender,
+                track_usage=False,  # Already tracked in step 3
+                order_files=order_files,
+            )
         content: list = [TextContent(type="text", text=reply_text)]
         for item in order_files:
             try:
