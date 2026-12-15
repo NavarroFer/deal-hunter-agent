@@ -70,7 +70,7 @@ detalles originales del agente pueden seguir en español.
 
 ```bash
 # Agente (sin red externa, con servidores simulados)
-cd fetch-agent && .venv/bin/python -m unittest test_smoke test_feedback
+cd fetch-agent && .venv/bin/python -m unittest test_smoke test_feedback test_people
 
 # Landing: compila y chequea tipos (no tiene tests)
 cd landing && npm run build

@@ -45,6 +45,7 @@ Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` m
 | `api/index.py` | Entrada de Vercel: reusa `web.py` y le da a cada navegador su propia sesión |
 | `feedback.py` + `demo.py` + `demo.html` | Función aparte: agrupa feedback y lo prioriza |
 | `fetch_users_ping.py` | Telemetría de uso (hashea el remitente) |
+| `people.py` | Cuenta personas distintas del chat: guarda en `people.txt` un código por persona, no su dirección |
 | `register_stub.py` | Imprime la dirección, el @handle y la URL del perfil en Agentverse |
 
 ## Recorrido de una compra

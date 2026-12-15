@@ -85,7 +85,7 @@ The public listing is `deal-hunter`, `@deal-hunter`, unless `AGENT_NAME` or `NEX
 ## Tests (offline, mocked)
 
 ```bash
-.venv/bin/python -m unittest test_smoke test_feedback
+.venv/bin/python -m unittest test_smoke test_feedback test_people
 ```
 
 ## Power-Up: feedback fix list (Nebius Token Factory)
@@ -131,6 +131,6 @@ If the badge is orange, say the result is simulated.
 ### Tests (offline, mocked)
 
 ```bash
-.venv/bin/python -m unittest test_feedback test_smoke
+.venv/bin/python -m unittest test_feedback test_smoke test_people
 ```
 
