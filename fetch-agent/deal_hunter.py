@@ -203,11 +203,29 @@ def _fx_rates(need: str, currencies: set[str], base: str, timeout: float) -> tup
     return rates, notes
 
 
+def _has_price(quote: q.Quote) -> bool:
+    return quote.total is not None or any(item.get("unit_price") for item in quote.items)
+
+
+def _document_quotes(blocks: list[str]) -> list[q.Quote] | None:
+    """Every block is a supplier price list. None when one block is something else."""
+    found: list[q.Quote] = []
+    for block in blocks:
+        documents = q.quotes_from_document(block)
+        if not documents:
+            return None
+        found.extend(documents)
+    return found
+
+
 def _extract(blocks: list[str], text: str, deadline: float) -> tuple[list[q.Quote], str, str]:
     """Return (quotes, how they were read, note). Local rules first; the model only when needed."""
     local = q.parse_blocks(blocks)
     if len(local) >= 2 and len(local) == len(blocks) and all(x.is_complete() for x in local):
         return local, "reglas locales", ""
+    documents = _document_quotes(blocks)
+    if documents and 2 <= len(documents) <= 5 and all(item.supplier and _has_price(item) for item in documents):
+        return documents, "reglas locales", ""
     cfg = resolve_llm_config()
     remaining = deadline - time.monotonic()
     if cfg["api_key"] and cfg["model_id"] and remaining < 1:
@@ -313,14 +331,25 @@ def _load_sources(attachments: list[tuple[str, str, bytes]], urls: list[str],
     return extra, notes
 
 
+def _source_blocks(source: str, markdown: bool) -> list[str]:
+    """One file is one quote, unless it names several suppliers."""
+    if markdown:
+        return [source]
+    pieces = q.split_message(source)[1]
+    suppliers = {q.plain(item.supplier) for item in q.parse_blocks(pieces)}
+    suppliers.discard("")
+    if len(suppliers) > 1:
+        return pieces
+    return [source]
+
+
 def _compare(sender: str, text: str, attachments: list[tuple[str, str, bytes]],
              deadline: float) -> dict[str, Any]:
     need, blocks = q.split_message(text)
     urls = list(dict.fromkeys(u.rstrip(".,;)") for u in re.findall(r"https?://[^\s|<>\"']+", text)))[:5]
     extra, notes = _load_sources(attachments, urls)
     for source, markdown in extra:
-        inner = [] if markdown else q.split_message(source)[1]
-        blocks.extend(inner or [source])
+        blocks.extend(_source_blocks(source, markdown))
     full_text = "\n\n---\n\n".join([text, *(source for source, _ in extra)])
     if len(blocks) < 2 and not extra and len(text) < 120:
         return _help(" ".join(notes))

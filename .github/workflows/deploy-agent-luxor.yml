@@ -31,7 +31,7 @@ jobs:
         working-directory: fetch-agent
         run: |
           pip install -q -r requirements.txt
-          python -m unittest test_smoke test_feedback test_people
+          python -m unittest test_smoke test_feedback test_people test_documents
       - name: Instalar la CLI de Luxor
         run: |
           curl -fsSL https://luxor.ai/install.sh | bash -s -- --version 2.27.0
