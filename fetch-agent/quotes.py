@@ -369,6 +369,14 @@ _LAYOUT_SKIP = re.compile(
     r"^(entrega|pago|validez|vigencia|articulo|cant\b|unitario|importe|precio|total|subtotal|iva\b|"
     r"cotizacion|presupuesto|propuesta|emitida|pagina|cantidad cotizada)\b"
 )
+# pypdf 7 puts a table row on one line. pypdf 6 keeps description, quantity and prices apart.
+_COLLAPSED_ROW = re.compile(
+    r"^(?P<desc>.+?)\s+(?P<qty>\d{1,6})\s+\$\s*(?P<unit>\d[\d.]*,\d{2})\s+\$\s*\d[\d.]*,\d{2}\s*$"
+)
+_COLLAPSED_INDEXED = re.compile(
+    r"^(?P<idx>\d{1,2})\s+\$\s*(?P<unit>\d[\d.]*,\d{2})\s*(?P<desc>.+?)\s+cantidad cotizada:\s*(?P<qty>\d+)\s*$",
+    re.IGNORECASE,
+)
 
 
 def _money_line(line: str) -> bool:
@@ -416,6 +424,19 @@ def _quote_from_layout(text: str) -> Quote | None:
                 validity = validity or line
         if ("vigencia" in value or value.startswith("validez")) and not validity:
             validity = line
+        collapsed = _COLLAPSED_ROW.match(line)
+        indexed = _COLLAPSED_INDEXED.match(line)
+        if collapsed or indexed:
+            found = collapsed or indexed
+            description = found.group("desc").strip()
+            if _product_line(description) and _supplier_name(description) != supplier:
+                items.append({
+                    "description": description[:120],
+                    "quantity": parse_amount(found.group("qty")),
+                    "unit_price": parse_amount(found.group("unit")),
+                })
+                index += 1
+                continue
         priced = index + 3 < len(lines) and re.fullmatch(r"\d{1,2}", line) and _money_line(lines[index + 1])
         if priced and "cantidad cotizada" in plain(lines[index + 3]):
             items.append({
