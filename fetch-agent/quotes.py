@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import math
 import re
@@ -264,6 +266,205 @@ def split_message(text: str) -> tuple[str, list[str]]:
     if len(blocks) > 1:
         return preamble, blocks
     return text.strip(), []
+
+
+def _sheet_rows(text: str) -> list[list[str]] | None:
+    sample = text.lstrip("\ufeff").strip()
+    first = next((line for line in sample.splitlines() if line.strip()), "")
+    if first.count(";") < 2 and first.count(",") < 2:
+        return None
+    delimiter = ";" if first.count(";") >= first.count(",") else ","
+    rows = [
+        [cell.strip() for cell in row]
+        for row in csv.reader(io.StringIO(sample), delimiter=delimiter)
+        if any(cell.strip() for cell in row)
+    ]
+    return rows if len(rows) >= 3 else None
+
+
+def _sheet_column(header: str) -> str | None:
+    name = plain(header)
+    if "alicuota" in name:
+        return "iva_rate"
+    if any(token in name for token in ("precio unitario", "precio por unidad", "valor por unidad", "unitario")):
+        return "unit_price"
+    if "importe" in name or name == "total":
+        return "line_total"
+    if any(token in name for token in ("proveedor", "vendido por", "empresa", "razon social")):
+        return "supplier"
+    if any(token in name for token in ("articulo", "descripcion", "concepto", "producto")) or name in ("item",):
+        return "item"
+    if any(token in name for token in ("unidad solicitada", "cantidad", "unidades")) or name in ("cant", "cant."):
+        return "quantity"
+    if any(token in name for token in ("entrega", "plazo", "disponible")):
+        return "delivery"
+    if any(token in name for token in ("pago", "condicion")):
+        return "payment"
+    if any(token in name for token in ("validez", "valido", "vigencia")):
+        return "validity"
+    return None
+
+
+def _supplier_name(value: str) -> str:
+    cleaned = " ".join(value.split())
+    letters = [char for char in cleaned if char.isalpha()]
+    if letters and all(char.isupper() for char in letters):
+        return cleaned.title()
+    return cleaned
+
+
+def _quotes_from_sheet(text: str) -> list[Quote]:
+    rows = _sheet_rows(text)
+    if not rows:
+        return []
+    header, data = rows[0], rows[1:]
+    columns = [_sheet_column(cell) for cell in header]
+    if "item" not in columns or "unit_price" not in columns:
+        return []
+    grouped: dict[str, list[dict[str, str]]] = {}
+    for row in data:
+        record: dict[str, str] = {}
+        for key, cell in zip(columns, row):
+            if key and cell:
+                record.setdefault(key, cell)
+        supplier = _supplier_name(record.get("supplier", ""))
+        if supplier and record.get("item"):
+            grouped.setdefault(supplier, []).append(record)
+    if not grouped or len(grouped) > 5:
+        return []
+    price_headers = [cell for cell, key in zip(header, columns) if key == "unit_price"]
+    iva_included = stated_iva("\n".join(price_headers))
+    quotes = []
+    for supplier, records in grouped.items():
+        items = []
+        for record in records:
+            unit = parse_amount(record.get("unit_price"))
+            if unit is None:
+                continue
+            items.append({
+                "description": record["item"][:120],
+                "quantity": parse_amount(record.get("quantity")),
+                "unit_price": unit,
+            })
+        if not items:
+            continue
+        rate = parse_amount(records[0].get("iva_rate", ""))
+        validity = next((record.get("validity", "") for record in records if record.get("validity")), "")
+        quotes.append(Quote(
+            supplier=supplier[:80],
+            items=items[:20],
+            currency=currency_of(" ".join(header)),
+            iva_included=iva_included,
+            iva_rate=rate / 100 if rate and rate > 1 else rate,
+            delivery_days=parse_days(next((record.get("delivery", "") for record in records if record.get("delivery")), "")),
+            payment=next((record.get("payment", "") for record in records if record.get("payment")), "")[:120],
+            validity=validity[:60],
+            valid_until=parse_date(validity),
+            email=(EMAIL.search(text).group() if EMAIL.search(text) else ""),
+        ))
+    return quotes
+
+
+_LAYOUT_SKIP = re.compile(
+    r"^(entrega|pago|validez|vigencia|articulo|cant\b|unitario|importe|precio|total|subtotal|iva\b|"
+    r"cotizacion|presupuesto|propuesta|emitida|pagina|cantidad cotizada)\b"
+)
+
+
+def _money_line(line: str) -> bool:
+    return bool(re.search(r"\$\s*\d", line))
+
+
+def _product_line(line: str) -> bool:
+    value = plain(line)
+    if not re.search(r"[a-z]", value) or _money_line(line) or _LAYOUT_SKIP.match(value):
+        return False
+    return not (re.fullmatch(r"[a-z]{1,6}-?\d[\w-]*", value) or parse_date(line))
+
+
+def _layout_company(line: str) -> bool:
+    return _product_line(line) and len(line) <= 48
+
+
+def _quote_from_layout(text: str) -> Quote | None:
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    supplier = next((_supplier_name(line) for line in lines if _layout_company(line)), "")
+    if not supplier:
+        return None
+    delivery = payment = validity = ""
+    items: list[dict] = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        value = plain(line)
+        nxt = lines[index + 1] if index + 1 < len(lines) else ""
+        if value in ("entrega", "pago", "validez") and nxt:
+            target = {"entrega": "delivery", "pago": "payment", "validez": "validity"}[value]
+            if target == "delivery":
+                delivery = nxt
+            elif target == "payment":
+                payment = nxt
+            else:
+                validity = nxt
+            index += 2
+            continue
+        if "entrega" in value and ":" in line and not delivery:
+            delivery = line.split(":", 1)[1].strip()
+        if value.startswith("pago") and not payment:
+            payment = re.split(r"\s+[·•|]\s+", line, maxsplit=1)[0]
+            if "vigencia" in value or "validez" in value:
+                validity = validity or line
+        if ("vigencia" in value or value.startswith("validez")) and not validity:
+            validity = line
+        priced = index + 3 < len(lines) and re.fullmatch(r"\d{1,2}", line) and _money_line(lines[index + 1])
+        if priced and "cantidad cotizada" in plain(lines[index + 3]):
+            items.append({
+                "description": lines[index + 2][:120],
+                "quantity": parse_amount(lines[index + 3]),
+                "unit_price": parse_amount(lines[index + 1]),
+            })
+            index += 4
+            continue
+        stacked = (
+            _product_line(line)
+            and _supplier_name(line) != supplier
+            and index + 2 < len(lines)
+            and re.fullmatch(r"\d{1,6}", lines[index + 1])
+            and _money_line(lines[index + 2])
+        )
+        if stacked and not value.startswith(("subtotal", "total", "iva")):
+            items.append({
+                "description": line[:120],
+                "quantity": parse_amount(lines[index + 1]),
+                "unit_price": parse_amount(lines[index + 2]),
+            })
+            index += 4 if index + 3 < len(lines) and _money_line(lines[index + 3]) else 3
+            continue
+        index += 1
+    items = [item for item in items if item["unit_price"]]
+    if len(items) < 2:
+        return None
+    found_mail = EMAIL.search(text)
+    return Quote(
+        supplier=supplier[:80],
+        items=items[:20],
+        currency=currency_of(text),
+        iva_included=stated_iva(text),
+        delivery_days=parse_days(delivery),
+        payment=payment[:120],
+        validity=validity[:60],
+        valid_until=parse_date(validity),
+        email=found_mail.group() if found_mail else "",
+    )
+
+
+def quotes_from_document(text: str) -> list[Quote]:
+    """One supplier price list (CSV or PDF text) that is not written as Proveedor: blocks."""
+    sheet = _quotes_from_sheet(text)
+    if sheet:
+        return sheet
+    layout = _quote_from_layout(text)
+    return [layout] if layout else []
 
 
 def parse_blocks(blocks: list[str]) -> list[Quote]:
