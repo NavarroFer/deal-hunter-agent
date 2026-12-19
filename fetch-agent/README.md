@@ -42,7 +42,7 @@ El comando carga los PDF en LlamaParse y guarda una copia Markdown con las tabla
 
 ## How it works
 
-1. **Input:** pasted text, a markdown table, text/CSV/Excel/PDF/PNG attachments or `https` links.
+1. **Input:** pasted text, a markdown table, text/CSV/Excel/PDF/PNG attachments or `https` links. If the first message has fewer than 2 quotes, the chat asks one question at a time and compares when it has at least 2. If the buyer has no quotes, it can build three sample quotes with fictitious suppliers. The one-line example still ranks immediately.
 2. **Reading:** quotes written as `Proveedor: ...` fields are parsed by local rules. Free text goes to the model (Nebius or OpenAI); it only extracts, and an email counts only if it appears in your text.
 3. **Normalizing:** one currency (rate from your message, such as `dólar: 1450`, or open.er-api.com) with VAT included (21% when the quote gives no rate).
 4. **Score:** price 50, delivery 25, payment terms 15, completeness 10. Expired or short-quantity quotes cannot win.

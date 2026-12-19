@@ -100,13 +100,16 @@ class Handler(BaseHTTPRequestHandler):
             revision = body.get("comparison_revision")
             if revision is not None and (not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{32}", revision)):
                 raise ValueError("La comparación no es válida.")
-            if api_request:
-                weights = quotes.priority_weights(body.get("preference"))
-                if body.get("action") == "rerank":
-                    comparison_id = body.get("comparison_id")
-                    if not isinstance(comparison_id, str) or not re.fullmatch(r"[0-9a-f]{32}", comparison_id):
-                        raise ValueError("Falta la comparación.")
-                    return self._json(200, deal_hunter.rerank(self._sender(), comparison_id, weights))
+            preference = body.get("preference")
+            options = ({"weights": quotes.priority_weights(preference) if preference is not None else None,
+                        "keep_comparison": True} if "preference" in body else {})
+            if api_request and body.get("action") == "rerank":
+                comparison_id = body.get("comparison_id")
+                if not isinstance(comparison_id, str) or not re.fullmatch(r"[0-9a-f]{32}", comparison_id):
+                    raise ValueError("Falta la comparación.")
+                return self._json(200, deal_hunter.rerank(
+                    self._sender(), comparison_id, quotes.priority_weights(preference),
+                ))
             text = body["text"]
             if not isinstance(text, str):
                 raise ValueError("Falta el texto.")
@@ -124,12 +127,12 @@ class Handler(BaseHTTPRequestHandler):
             if api_request:
                 result = deal_hunter.run_live(
                     text, sender=self._sender(), attachments=files, comparison_currency=comparison_currency,
-                    **({"weights": weights, "keep_comparison": True} if "preference" in body else {}),
+                    **options,
                 )
             else:
                 result = deal_hunter.run(
                     text, sender=self._sender(), load_attachments=(lambda: files) if files else None,
-                    **({"comparison_revision": revision} if revision else {}),
+                    **({"comparison_revision": revision} if revision else {}), **options,
                 )
         except Exception as exc:
             return self._json(500, {"error": f"No pude completar el pedido ({type(exc).__name__})."})

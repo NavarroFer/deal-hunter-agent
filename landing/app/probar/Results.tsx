@@ -1,7 +1,7 @@
 import { daysLabel, numberLocale, translator, type Locale } from "../../lib/i18n";
 import { localizeResult, replyDetails, replyMessage } from "./resultCopy";
 import { Check, Send } from "lucide-react";
-import type { CSSProperties, Ref } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { ars, pts, scoreWeights, type ScoreWeights } from "../../lib/data";
 import { UnitPrices, type UnitPriceMatrix } from "./UnitPrices";
 
@@ -13,6 +13,7 @@ type Row = {
   score: number;
   parts?: ScoreWeights;
   eligible: boolean;
+  iva_included?: boolean | null;
   problems: string[];
 };
 
@@ -30,9 +31,17 @@ export type Ranking = {
   weights?: ScoreWeights;
   comparison_id?: string;
   comparison_revision?: string;
+  sample?: boolean;
 };
 
-export type Reply = { text: string; status: string; data?: Ranking; pdf?: string; pdf_name?: string };
+export type Intake = {
+  step: "need" | "source" | "quote" | "more";
+  need: string;
+  collected: number;
+  suppliers: string[];
+};
+
+export type Reply = { text: string; status: string; data?: Ranking; pdf?: string; pdf_name?: string; intake?: Intake };
 
 export const money = (n: number, currency: string, locale: Locale) =>
   currency === "ARS" ? ars(Math.round(n), locale) : currency + " " + n.toLocaleString(numberLocale(locale));
@@ -49,16 +58,18 @@ export function Results({
   error,
   outcome,
   respond,
+  rankingOptions,
 }: {
   locale: Locale;
   reply: Reply;
   data: Ranking;
-  busy: "" | "compare" | "answer" | "rerank";
+  busy: "" | "compare" | "answer" | "chat" | "rerank";
   settled: boolean;
   answer: Reply | null;
   error: string;
   outcome: Ref<HTMLDivElement>;
   respond: (word: "confirmo" | "cancelar") => void;
+  rankingOptions?: ReactNode;
 }) {
   const t = translator(locale);
   const weights = scoreWeights(locale, data.weights);
@@ -87,6 +98,8 @@ export function Results({
         )}
       </div>
 
+      {rankingOptions}
+
       <ol className="slips ranked" aria-label={t("Ranking de proveedores", "Supplier rankings")}>
         {data.rows.map((row, i) => {
           const wins = decided && i === 0 && row.eligible;
@@ -98,7 +111,7 @@ export function Results({
             >
               <div className="supplier-heading">
                 <h3>{row.supplier}</h3>
-                {noVat.has(row.supplier) && <span className="vat-note">{t("Cotizó sin IVA", "Quoted excluding VAT")}</span>}
+                {(row.iva_included === false || noVat.has(row.supplier)) && <span className="vat-note">{t("Cotizó sin IVA", "Quoted excluding VAT")}</span>}
               </div>
               <p className="total">
                 {t("Total", "Total")} <span className="roll"><strong>{money(row.total, data.currency, locale)}</strong></span>

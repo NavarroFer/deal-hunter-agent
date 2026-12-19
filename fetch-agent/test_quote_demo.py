@@ -1,4 +1,5 @@
 from decimal import Decimal
+from http.client import HTTPConnection
 import json
 from pathlib import Path
 from threading import Thread
@@ -16,6 +17,45 @@ from web import make_server
 
 
 class DemoComparisonTests(unittest.TestCase):
+    def test_guided_preference_survives_until_quote_collection_and_reranks_samples(self):
+        deal_hunter.reset()
+        self.addCleanup(deal_hunter.reset)
+        with make_server(0) as server:
+            worker = Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+
+            def post(path, **body):
+                connection.request("POST", path, json.dumps(body), {
+                    "Content-Type": "application/json", "Cookie": "dh_session=" + "P" * 22,
+                })
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                return json.loads(response.read())
+
+            try:
+                first = post("/message", text="hola", preference=None)
+                self.assertEqual(first["intake"]["step"], "need")
+                second = post("/message", text="200 resmas A4", preference="price")
+                self.assertEqual(second["intake"]["step"], "source")
+                original = post("/message", text="armame tres de prueba")["data"]
+                self.assertTrue(original["sample"])
+                self.assertEqual(original["winner"], "Distribuidora Norte")
+                changed = post("/api-comparison", action="rerank", preference="balanced",
+                               comparison_id=original["comparison_id"])["data"]
+                self.assertTrue(changed["sample"])
+                self.assertEqual(changed["winner"], "OfiMax")
+                reminder = post("/message", text="hola")["data"]
+                self.assertEqual(reminder["comparison_revision"], changed["comparison_revision"])
+                stale = post("/message", text="cancelar", comparison_revision=original["comparison_revision"])
+                self.assertEqual(stale["status"], "comparison_unavailable")
+                valid = post("/message", text="cancelar", comparison_revision=changed["comparison_revision"])
+                self.assertEqual(valid["status"], "cancelled")
+            finally:
+                connection.close()
+                server.shutdown()
+                worker.join(timeout=3)
+
     def test_demo_ranks_sample_quotes_without_reading_documents(self):
         with make_server(0) as server, patch("deal_hunter.run") as run:
             worker = Thread(target=server.serve_forever, daemon=True)

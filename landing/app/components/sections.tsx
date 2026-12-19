@@ -175,7 +175,7 @@ export function AgentBand({ locale }: { locale: Locale }) {
       <div>
         <h2>{t("También es un agente en ASI:One", "Deal Hunter is also on ASI:One")}</h2>
         <p>
-          {t("Deal Hunter está publicado en Agentverse, de Fetch.ai, y habla el Chat Protocol: desde ASI:One le\n          escribís en castellano, le pasás los presupuestos y los compara. Para mandar la orden, respondé\n          «confirmo» en el chat del agente.", "Find Deal Hunter on Fetch.ai’s Agentverse. In the ASI:One chat, send your quotes in Spanish and reply “confirmo” when you’re ready to send the order.")}
+          {t("Deal Hunter está publicado en Agentverse, de Fetch.ai, y habla el Chat Protocol: desde ASI:One le\n          escribís en castellano. Si no tenés todos los presupuestos juntos, te pregunta de a uno. Si no tenés ninguno, te arma tres de prueba. Para mandar la orden, respondé\n          «confirmo» en el chat del agente.", "Find Deal Hunter on Fetch.ai’s Agentverse. In the ASI:One chat, send your quotes in Spanish. If you do not have them all at once, it asks one question at a time. If you have none, it can build three sample quotes. Reply “confirmo” when you’re ready to send the order.")}
         </p>
         <ExamplePrompt locale={locale} tone="band" />
       </div>

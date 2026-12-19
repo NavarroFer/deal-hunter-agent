@@ -642,7 +642,7 @@ def quote_row(quote: Quote) -> dict:
     missing = quote.missing()
     return {
         "supplier": quote.supplier, "total": quote.comparable, "delivery_days": quote.delivery_days,
-        "payment": quote.payment, "eligible": quote.eligible,
+        "payment": quote.payment, "eligible": quote.eligible, "iva_included": quote.iva_included,
         "problems": ([f"falta {', '.join(missing)}"] if missing else []) + quote.warnings,
     }
 

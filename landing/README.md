@@ -9,7 +9,7 @@ npm run dev
 
 ## Probar el producto
 
-`/probar` recibe de 2 a 5 archivos PDF, Excel (`.xls` o `.xlsx`), PNG, CSV, Markdown o texto. El navegador habla con `/api/agent`, que reenvía al agente.
+`/probar` abre un chat: pregunta qué querés comprar, pide los presupuestos de a uno y, si no tenés, arma tres de prueba. También se pueden subir de 2 a 5 archivos PDF, Excel (`.xls` o `.xlsx`), PNG, CSV, Markdown o texto. El navegador habla con `/api/agent`, que reenvía al agente.
 
 - En desarrollo usa `http://127.0.0.1:8788`. Corré `python web.py` en `fetch-agent/`.
 - Si tu agente local corre en el puerto 8791, iniciá la landing con `AGENT_API_URL=http://127.0.0.1:8791`.
@@ -18,6 +18,7 @@ npm run dev
 
 ## Qué le manda el front al agente
 
+- El chat de `/probar` reenvía cada respuesta a `POST /message`.
 - **Comparar presupuestos** reenvía a `POST /api-comparison`. OpenAI extrae los datos y, para los PDF, LlamaParse genera el Markdown antes de la extracción. El resultado incluye la matriz de precios por artículo.
 - **Ver demo con 5 presupuestos** lee `GET /demo-comparison` y muestra el resultado precargado.
 - La confirmación y la cancelación se reenvían a `POST /message`.

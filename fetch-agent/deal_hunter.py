@@ -35,6 +35,7 @@ _MAX_PENDING = 256
 _lock = threading.Lock()
 _pending: OrderedDict[str, dict] = OrderedDict()
 _sent: OrderedDict[str, str] = OrderedDict()
+_intake: OrderedDict[str, dict] = OrderedDict()
 _fx_cache: dict[tuple[str, str], tuple[float, float]] = {}
 
 _MENTION = r"^\s*(?:@\S+\s+)?"
@@ -44,6 +45,31 @@ _CONFIRM = re.compile(
     re.IGNORECASE,
 )
 _CANCEL = re.compile(_MENTION + r"(?:no|no confirmo|cancelar?|cancel[aá])[\s.!]*$", re.IGNORECASE)
+_SMALL_TALK = re.compile(
+    r"^\s*(?:hola|buenas|hey|hi|hello|ayuda|help|"
+    r"buen[oa]s?\s+(?:d[ií]as|tardes|noches)|"
+    r"qu[eé]\s+(?:hac[eé]s|pod[eé]s\s+hacer)|"
+    r"c[oó]mo\s+(?:est[aá]s|funcion[aá]s?|and[aá]s))"
+    r"[\s!.¿?]*$",
+    re.IGNORECASE,
+)
+_QUOTE_HINT = re.compile(
+    r"proveedor\s*:|total\s*:|[ií]tem\s*:|\$\s*\d|"
+    r"\b(?:usd|ars|eur)\s*\d|\d[\d.\s]*\s*(?:pesos|usd|ars|eur)\b",
+    re.IGNORECASE,
+)
+_NEED_HINT = re.compile(r"necesit|compar|quiero|compr|precis|need", re.IGNORECASE)
+_STOP = re.compile(_MENTION + r"(?:cancelar?|cancel[aá])[\s.!]*$", re.IGNORECASE)
+_NO_QUOTES = re.compile(
+    r"^\s*(?:no(?:\s+tengo(?:\s+presupuestos)?)?|armame(?:\s+tres)?(?:\s+de\s+prueba)?|"
+    r"arm[aá](?:me)?(?:\s+tres)?(?:\s+de\s+prueba)?|prueba|ejemplo|demo)[\s!.]*$",
+    re.IGNORECASE,
+)
+_HAS_QUOTES = re.compile(
+    r"^\s*(?:s[ií]|tengo(?:\s+presupuestos)?|los tengo|ya los tengo)[\s!.]*$",
+    re.IGNORECASE,
+)
+_SAMPLE_NOTE = "Estos tres presupuestos son de prueba, con proveedores inventados."
 
 EXAMPLE = (
     "Necesito 200 resmas A4, comparame: "
@@ -92,6 +118,7 @@ _LIVE_INPUT_LIMIT = 80_000
 def reset() -> None:
     _pending.clear()
     _sent.clear()
+    _intake.clear()
     _fx_cache.clear()
     purchase_order.reset_limits()
 
@@ -126,12 +153,15 @@ def _current_pending(sender: str) -> dict | None:
 
 def _remind(order: dict) -> dict[str, Any]:
     supplier = str(order["quote"].supplier).replace("|", "/").replace("\n", " ")
-    return _result(
+    result = _result(
         f"Sigue pendiente la orden para {supplier} ({order['quote'].score:.1f}/100).\n\n"
         f"Respondé «confirmo» o «cancelar».\n"
         f"¿Confirmo la orden de compra para {supplier}? Te la dejo en PDF.",
         "awaiting_confirmation",
     )
+    if order.get("data"):
+        result["data"] = order["data"]
+    return result
 
 
 def _help(problem: str = "") -> dict[str, Any]:
@@ -141,6 +171,227 @@ def _help(problem: str = "") -> dict[str, Any]:
         f"qué necesitás. Ejemplo de una línea:\n\n{EXAMPLE}",
         "needs_input",
     )
+
+
+def _looks_like_quote(text: str, attachments: list) -> bool:
+    if attachments or re.search(r"https?://", text):
+        return True
+    if q.split_message(text)[1]:
+        return True
+    return bool(_QUOTE_HINT.search(text))
+
+
+def _source_count(text: str, attachments: list) -> int:
+    urls = list(dict.fromkeys(u.rstrip(".,;)") for u in re.findall(r"https?://[^\s|<>\"']+", text)))[:5]
+    blocks = q.split_message(text)[1]
+    count = len(attachments) + len(urls) + len(blocks)
+    if count == 0 and _QUOTE_HINT.search(text):
+        return 1
+    return count
+
+
+def _current_intake(sender: str) -> dict | None:
+    with _lock:
+        intake = _intake.get(sender)
+        if not intake or time.monotonic() - intake["touched"] > _PENDING_TTL:
+            _intake.pop(sender, None)
+            return None
+        return intake
+
+
+def _save_intake(sender: str, intake: dict) -> None:
+    intake["touched"] = time.monotonic()
+    with _lock:
+        _intake[sender] = intake
+        _intake.move_to_end(sender)
+        while len(_intake) > _MAX_PENDING:
+            _intake.popitem(last=False)
+
+
+def _drop_intake(sender: str) -> None:
+    with _lock:
+        _intake.pop(sender, None)
+
+
+def _empty_intake() -> dict[str, Any]:
+    return {"need": "", "quotes": [], "attachments": [], "phase": "need", "touched": time.monotonic()}
+
+
+def _intake_view(session: dict) -> dict[str, Any]:
+    held = _held(session)
+    if not session.get("need") and held == 0:
+        step = "need"
+    elif session.get("need") and held == 0 and session.get("phase") != "collect":
+        step = "source"
+    elif held < 2:
+        step = "quote"
+    else:
+        step = "more"
+    return {
+        "step": step,
+        "need": session.get("need") or "",
+        "collected": held,
+        "suppliers": [_supplier_label(block, i) for i, block in enumerate(session.get("quotes") or [], 1)],
+    }
+
+
+def _supplier_label(block: str, index: int) -> str:
+    found = re.search(r"(?i)proveedor\**\s*:\s*([^\n;|]+)", block)
+    return found.group(1).strip(" *")[:80] if found else f"Presupuesto {index}"
+
+
+def sample_request(need: str) -> str:
+    labeled = need.strip()
+    if not _NEED_HINT.search(labeled):
+        labeled = f"Necesito {labeled}"
+    quantity = q.requested_quantity(labeled)
+    if not quantity:
+        match = re.search(r"\d[\d.,]*", labeled)
+        quantity = q.parse_amount(match.group()) if match else 1.0
+    item = re.sub(r"(?i)\b(?:necesito|quiero|comprar|preciso|need|i need|comparame)\b", " ", labeled)
+    item = re.sub(r"\d[\d.,]*", " ", item or "", count=1)
+    item = re.sub(r"\s+", " ", item).strip(" ,.;:").replace("|", "/").replace(";", ",")[:80] or "artículo"
+    qty = str(int(quantity)) if quantity == int(quantity) else f"{quantity:g}"
+    valid = date.fromordinal(date.today().toordinal() + 60).strftime("%d/%m/%Y")
+    quotes = (
+        f"Proveedor: Papelera Sur; Ítem: {item} | {qty} | $4.500; IVA: no incluido; "
+        f"Entrega: 3 días; Pago: 30 días; Validez: {valid}; Email: ventas@papelerasur.example",
+        f"Proveedor: OfiMax; Ítem: {item} | {qty} | $5.200; IVA: incluido; "
+        f"Entrega: 2 días; Pago: contado; Validez: {valid}; Email: ventas@ofimax.example",
+        f"Proveedor: Distribuidora Norte; Ítem: {item} | {qty} | $4.900; IVA: incluido; "
+        "Entrega: 7 días; Pago: 50% anticipo; Email: ventas@norte.example",
+    )
+    return f"{labeled}, comparame: " + " || ".join(quotes)
+
+
+def _held(intake: dict) -> int:
+    return len(intake["quotes"]) + len(intake["attachments"])
+
+
+def _ask_next(intake: dict) -> dict[str, Any]:
+    held = _held(intake)
+    if not intake["need"] and held == 0:
+        result = _result(
+            "¿Qué necesitás comprar?\n\nDecime el artículo y la cantidad. Por ejemplo: 200 resmas A4.",
+            "needs_input",
+        )
+    elif held == 0 and intake.get("phase") != "collect":
+        need = str(intake["need"]).split("\n")[0][:160]
+        result = _result(
+            f"Anoté: {need}.\n\n¿Tenés los presupuestos, o te armo tres de prueba?",
+            "needs_input",
+        )
+    elif held == 0:
+        result = _result(
+            "Pasame el primer presupuesto: texto, PDF, Excel, PNG o un link https.",
+            "needs_input",
+        )
+    else:
+        name = _supplier_label((intake.get("quotes") or ["el primero"])[0], 1)
+        result = _result(
+            f"Listo, {name}. Mandame el segundo. Si querés empezar de nuevo, escribí cancelar.",
+            "needs_input",
+        )
+    result["intake"] = _intake_view(intake)
+    return result
+
+
+def _assembled(intake: dict) -> tuple[str, list]:
+    parts = [part for part in [intake.get("need", ""), *intake.get("quotes", [])] if part]
+    return "\n\n".join(parts), list(intake.get("attachments") or [])[:5]
+
+
+def _dispatch_compare(
+    sender: str,
+    text: str,
+    attachments: list[tuple[str, str, bytes]],
+    deadline: float,
+    chat_documents: bool,
+    *, weights: dict[str, int] | None, keep_comparison: bool,
+) -> dict[str, Any]:
+    if chat_documents and attachments:
+        return run_live(text, sender=sender, attachments=attachments, chat_documents=True,
+                        weights=weights, keep_comparison=keep_comparison)
+    return _compare(sender, text, attachments, deadline, weights=weights, keep_comparison=keep_comparison)
+
+
+def _guide(
+    sender: str,
+    text: str,
+    attachments: list[tuple[str, str, bytes]],
+    deadline: float,
+    chat_documents: bool,
+    *, intake: dict, weights: dict[str, int] | None, keep_comparison: bool,
+) -> dict[str, Any]:
+    intake.update(weights=weights, keep_comparison=keep_comparison)
+    if attachments:
+        intake["attachments"].extend(attachments)
+        if text and not _looks_like_quote(text, []) and not _SMALL_TALK.match(text) and not intake["need"]:
+            intake["need"] = text
+            intake["phase"] = "source"
+        elif text and _looks_like_quote(text, []):
+            intake["quotes"].append(text)
+            intake["phase"] = "collect"
+    elif text and _looks_like_quote(text, []):
+        intake["quotes"].append(text)
+        intake["phase"] = "collect"
+    elif text and not _SMALL_TALK.match(text) and not intake["need"]:
+        intake["need"] = text
+        intake["phase"] = "source"
+    elif (
+        text
+        and intake["need"]
+        and _held(intake) == 0
+        and intake.get("phase") != "collect"
+        and not attachments
+    ):
+        if _SMALL_TALK.match(text):
+            _save_intake(sender, intake)
+            return _ask_next(intake)
+        if _NO_QUOTES.match(text) or q.plain(text) == "no":
+            need = str(intake["need"])
+            _drop_intake(sender)
+            return _compare(sender, sample_request(need), [], deadline, weights=weights,
+                            keep_comparison=keep_comparison, sample=True)
+        if _HAS_QUOTES.match(text):
+            intake["phase"] = "collect"
+            _save_intake(sender, intake)
+            return _ask_next(intake)
+        _save_intake(sender, intake)
+        asked = _ask_next(intake)
+        asked["text"] = (
+            f"{TITLE}\n\nNo te entendí. ¿Tenés los presupuestos, o te armo tres de prueba?"
+        )
+        return asked
+    elif text and (intake["need"] or _held(intake)):
+        _save_intake(sender, intake)
+        return _ask_next(intake)
+
+    held = _held(intake)
+    if held > 5:
+        _drop_intake(sender)
+        return _help("Recibí más de 5 presupuestos. Mandame entre 2 y 5.")
+    if held >= 2:
+        assembled, files = _assembled(intake)
+        _drop_intake(sender)
+        return _dispatch_compare(sender, assembled, files, deadline, chat_documents,
+                                 weights=weights, keep_comparison=keep_comparison)
+    _save_intake(sender, intake)
+    return _ask_next(intake)
+
+
+def _cancel(sender: str, revision: str | None) -> dict[str, Any]:
+    with _lock:
+        current = _pending.get(sender)
+        if current and current.get("revision") != revision:
+            return _result("La comparación cambió. Revisá el resultado antes de cancelar.", "comparison_unavailable")
+        cancelled = _pending.pop(sender, None)
+        intake = _intake.pop(sender, None)
+    if cancelled:
+        return _result("Cancelada. No envié nada.", "cancelled")
+    if intake:
+        return _result("Listo, no comparé nada. Cuando quieras, decime qué necesitás.", "cancelled")
+    return _result("No hay nada para cancelar.", "cancelled")
 
 
 def _cached_rate(currency: str, base: str) -> float | None:
@@ -345,7 +596,8 @@ def _source_blocks(source: str, markdown: bool) -> list[str]:
 
 
 def _compare(sender: str, text: str, attachments: list[tuple[str, str, bytes]],
-             deadline: float) -> dict[str, Any]:
+             deadline: float, *, weights: dict[str, int] | None = None,
+             keep_comparison: bool = False, sample: bool = False) -> dict[str, Any]:
     need, blocks = q.split_message(text)
     urls = list(dict.fromkeys(u.rstrip(".,;)") for u in re.findall(r"https?://[^\s|<>\"']+", text)))[:5]
     extra, notes = _load_sources(attachments, urls)
@@ -359,7 +611,11 @@ def _compare(sender: str, text: str, attachments: list[tuple[str, str, bytes]],
 
     found, method, note = _extract(blocks, full_text, deadline)
     notes += [note] if note else []
-    return _rank_comparison(sender, text, need, found, method, notes, deadline, weights=q.prompt_weights(need))
+    if sample:
+        notes.insert(0, _SAMPLE_NOTE)
+    return _rank_comparison(sender, text, need, found, method, notes, deadline,
+                            weights=weights if weights is not None else q.prompt_weights(need),
+                            keep_comparison=keep_comparison)
 
 
 def _live_document(name: str, mime: str, data: bytes) -> tuple[str, bool]:
@@ -375,13 +631,13 @@ def _live_document(name: str, mime: str, data: bytes) -> tuple[str, bool]:
 
 def run_live(text: str, *, sender: str, attachments: list[tuple[str, str, bytes]],
              comparison_currency: str | None = None,
-             chat_documents: bool = False, weights: dict[str, int] = q.WEIGHTS,
+             chat_documents: bool = False, weights: dict[str, int] | None = None,
              keep_comparison: bool = False) -> dict[str, Any]:
     """Read quote documents and run the shared comparison and order logic."""
     if not resolve_llm_config(openai_only=True)["api_key"]:
         return _result("Agregá OPENAI_API_KEY a fetch-agent/.env.", "api_error")
     need, inline = q.split_message(text)
-    if chat_documents:
+    if weights is None:
         weights = q.prompt_weights(need)
     expected = len(attachments) + len(inline)
     if expected > 5 or (expected < 2 and not attachments and len(text.strip()) < 30):
@@ -534,6 +790,7 @@ def _rank_comparison(
         with _lock:
             _pending.pop(sender, None)
             _sent.pop(sender, None)
+            _intake.pop(sender, None)
         body = _unit_price_table(matrix, base)
         detail = "\n".join(notes + fx_notes)
         result = _result(
@@ -556,6 +813,7 @@ def _rank_comparison(
     with _lock:
         _pending.pop(sender, None)
         _sent.pop(sender, None)
+        _intake.pop(sender, None)
         return _publish_ranking(sender, comparison, weights, keep_comparison=keep_comparison)
 
 
@@ -591,6 +849,8 @@ def _publish_ranking(sender: str, comparison: dict, weights: dict[str, int], *,
         "saving": max(x.comparable for x in ranked) - winner.comparable,
         "rows": [_score_output({**q.quote_row(x), "score": x.score, "parts": x.parts}) for x in ranked],
     }
+    if _SAMPLE_NOTE in notes:
+        data["sample"] = True
     if comparison["include_items"]:
         matrix = _unit_price_matrix(ranked, base, comparison["rates"])
         data["unit_prices"] = matrix
@@ -635,6 +895,7 @@ def _publish_ranking(sender: str, comparison: dict, weights: dict[str, int], *,
     else:
         delivery = f"{winner.email} no está autorizado para el mail. Te dejo el PDF de la orden igual."
     data.update(delivery_note=delivery, sendable=bool(to))
+    order["data"] = data
     return {**_result(
         f"{card}\n\n{delivery}\n\n{footer}\n\nRespondé «confirmo» o «cancelar».\n"
         f"¿Confirmo la orden de compra para {winner.supplier}? Te la dejo en PDF.",
@@ -727,6 +988,8 @@ def run(
     budget_seconds: float = 13.0,
     chat_documents: bool = False,
     comparison_revision: str | None = None,
+    weights: dict[str, int] | None = None,
+    keep_comparison: bool = False,
 ) -> dict[str, Any]:
     started = time.perf_counter()
     deadline = time.monotonic() + budget_seconds
@@ -740,22 +1003,32 @@ def run(
         except Exception as exc:
             return _help(f"No pude descargar el adjunto ({type(exc).__name__}). Pegá el texto.")
 
-    if chat_documents and attachments:
-        return run_live(text, sender=sender, attachments=attachments, chat_documents=True)
+    intake = _current_intake(sender)
+    order = _current_pending(sender)
+    if intake:
+        weights = weights if weights is not None else intake.get("weights")
+        keep_comparison = keep_comparison or intake.get("keep_comparison", False)
 
-    if _CONFIRM.match(text) and not attachments:
+    if _CONFIRM.match(text) and not attachments and (order or not intake):
         result = _confirm(sender, deadline, comparison_revision)
-    elif _CANCEL.match(text) and not attachments:
-        with _lock:
-            current = _pending.get(sender)
-            if current and current.get("revision") != comparison_revision:
-                return _result("La comparación cambió. Revisá el resultado antes de cancelar.", "comparison_unavailable")
-            cancelled = _pending.pop(sender, None)
-        result = _result("Cancelada. No envié nada." if cancelled else "No hay nada para cancelar.",
-                         "cancelled")
-    elif not _brings_quotes(text, attachments) and (order := _current_pending(sender)):
+    elif not attachments and (_STOP.match(text) or (_CANCEL.match(text) and not intake)):
+        result = _cancel(sender, comparison_revision)
+    elif order and not intake and not _brings_quotes(text, attachments):
         result = _remind(order)
+    elif _source_count(text, attachments) >= 2 or (
+        _brings_quotes(text, attachments) and order
+    ):
+        if intake:
+            if intake.get("need") and text and not _NEED_HINT.search(text):
+                text = f"{intake['need']}\n\n{text}".strip()
+            if intake.get("quotes"):
+                text = "\n\n".join(part for part in [text, *intake["quotes"]] if part)
+            attachments = [*(intake.get("attachments") or []), *attachments][:5]
+            _drop_intake(sender)
+        result = _dispatch_compare(sender, text, attachments, deadline, chat_documents,
+                                   weights=weights, keep_comparison=keep_comparison)
     else:
-        result = _compare(sender, text, attachments, deadline)
+        result = _guide(sender, text, attachments, deadline, chat_documents, intake=intake or _empty_intake(),
+                        weights=weights, keep_comparison=keep_comparison)
     result["latency_ms"] = int((time.perf_counter() - started) * 1000)
     return result

@@ -51,7 +51,7 @@ En desarrollo usa el agente local. Si levantaste `web.py` en un puerto distinto 
 AGENT_API_URL=http://127.0.0.1:8791 npm run dev
 ```
 
-Luego abrí `/probar`. **Ver demo con 5 presupuestos** trae el resultado precargado. Para probar el flujo real con las cotizaciones de `docs/`, configurá las claves en `fetch-agent/.env`, adjuntá de 2 a 5 archivos y tocá **Comparar presupuestos**.
+Luego abrí `/probar`. El agente pregunta qué querés comprar. Si no tenés presupuestos, **Armame tres de prueba** compara tres cotizaciones inventadas. **Ya tengo los archivos** abre la carga de 2 a 5 archivos. **Ver demo con 5 presupuestos** trae el resultado precargado. Para probar el flujo real con las cotizaciones de `docs/`, configurá las claves en `fetch-agent/.env`.
 
 Para abrir la landing desde la red local, indicá el hostname o la IP, sin puerto, en `NEXT_ALLOWED_DEV_ORIGIN` dentro de `landing/.env.local` y reiniciá Next.js. Esto habilita HMR y los demás recursos de desarrollo para ese host.
 
