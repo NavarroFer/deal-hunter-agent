@@ -24,7 +24,7 @@ It does not stop at a ranking: it sends the order, and returns the email provide
 
 ## Operating Context
 
-The buyer pastes or attaches quotes in a chat, reads the ranking, and answers "confirmo" or "cancelar". Quotes arrive as free text, `Proveedor: ...` fields, markdown tables, CSV, Excel, PDF, PNG or https links. The agent replies in Spanish (rioplatense).
+The buyer pastes or attaches quotes in a chat, reads the ranking, and answers "confirmo" or "cancelar". If the quotes are not all in the first message, the chat asks one question at a time and compares when it has at least two. Quotes arrive as free text, `Proveedor: ...` fields, markdown tables, CSV, Excel, PDF, PNG or https links. The agent replies in Spanish (rioplatense).
 
 ## Capabilities and Constraints
 

@@ -186,12 +186,73 @@ class CompareTests(_Base):
         self.assertIn("cotiza 10 unidades y pediste 100", reply)
 
     def test_one_quote_or_small_talk_gets_help(self) -> None:
-        for text in ("hola", QUOTES[0]):
-            reply = self.ask(text)
-            self.assertIn("### deal-hunter", reply)
-            self.assertIn("2 a 5 presupuestos", reply)
+        hello = self.ask("hola")
+        self.assertIn("### deal-hunter", hello)
+        self.assertIn("¿Qué necesitás comprar?", hello)
+        self.assertNotIn(deal_hunter.EXAMPLE, hello)
+        one = self.ask(QUOTES[0], sender="agent1qone")
+        self.assertIn("Mandame el segundo", one)
+        self.assertNotIn("Ganador:", one)
+        self.assertEqual(self.mock.paths("/emails"), [])
+
+    def test_guided_chat_compares_after_the_second_quote(self) -> None:
+        self.assertIn("¿Qué necesitás comprar?", self.ask("hola"))
+        asked = self.ask(NEED)
+        self.assertIn("Anoté:", asked)
+        self.assertIn("armo tres de prueba", asked)
+        self.assertIn("primer presupuesto", self.ask("tengo presupuestos"))
+        first = self.ask(QUOTES[0])
+        self.assertIn("Mandame el segundo", first)
+        ranked = self.ask(QUOTES[1])
+        self.assertIn("**Ganador: OfiMax**", ranked)
+        self.assertTrue(ranked.endswith("¿Confirmo la orden de compra para OfiMax? Te la dejo en PDF."))
+        self.assertEqual(self.mock.paths("/emails"), [])
+
+    def test_guided_chat_repeats_the_question_if_you_say_hello_again(self) -> None:
+        self.ask("hola")
+        self.ask("200 resmas A4")
+        again = self.ask("hola")
+        self.assertIn("armo tres de prueba", again)
+        self.assertNotIn("No te entendí", again)
+
+    def test_guided_chat_builds_sample_quotes_when_asked(self) -> None:
+        self.ask("hola")
+        self.ask("200 resmas A4")
+        ranked = self.ask("armame tres de prueba")
+        self.assertIn("**Ganador: OfiMax**", ranked)
+        self.assertIn("presupuestos son de prueba", ranked)
+        self.assertTrue(ranked.endswith("¿Confirmo la orden de compra para OfiMax? Te la dejo en PDF."))
+        self.assertEqual(self.mock.paths("/emails"), [])
+
+    def test_guided_chat_does_not_block_the_one_line_example(self) -> None:
+        self.ask("hola")
+        reply = self.ask(deal_hunter.EXAMPLE)
+        self.assertIn("**Ganador: OfiMax**", reply)
+
+    def test_cancel_clears_the_guided_chat(self) -> None:
+        self.ask("hola")
+        self.assertIn("no comparé nada", self.ask("cancelar"))
+        self.assertIn("¿Qué necesitás comprar?", self.ask("hola"))
+
+    def test_guided_chat_collects_one_attachment_at_a_time(self) -> None:
+        first = deal_hunter.run(
+            NEED, sender="agent1qfiles",
+            load_attachments=lambda: [("uno.txt", "text/plain", QUOTES[0].encode())],
+        )
+        self.assertIn("Mandame el segundo", first["text"])
+        second = deal_hunter.run(
+            "", sender="agent1qfiles",
+            load_attachments=lambda: [("dos.txt", "text/plain", QUOTES[1].encode())],
+        )
+        self.assertIn("**Ganador: OfiMax**", second["text"])
+        self.assertEqual(self.mock.paths("/emails"), [])
 
     def test_follow_up_repeats_the_pending_winner(self) -> None:
+        ranked = deal_hunter.run(REQUEST, sender="agent1qbuyer")
+        self.assertEqual(ranked["data"]["winner"], "OfiMax")
+        reminded = deal_hunter.run("hola", sender="agent1qbuyer")
+        self.assertEqual(reminded["status"], "awaiting_confirmation")
+        self.assertEqual(reminded["data"]["winner"], "OfiMax")
         self.ask(REQUEST)
         os.environ["NEBIUS_API_KEY"] = "test-nebius-key"
         os.environ["NEBIUS_MODEL_ID"] = "test/model"

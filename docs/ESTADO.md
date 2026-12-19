@@ -8,7 +8,7 @@ Actualizá este archivo cuando cambie algo de acá.
 
 - Comparación, puntaje, confirmación y envío por Resend, con tests.
 - Función de feedback (`feedback:` en el chat, o `demo.py`).
-- `/probar` acepta PDF, Excel, PNG, CSV y texto. Un botón descarga `presupuestos-de-ejemplo.zip` (3 CSV y 2 PDF de `docs/`) para probar la carga. El zip es una copia: si cambian esos archivos, hay que rearmarlo.
+- `/probar` abre un chat guiado: pregunta qué comprás, pide los presupuestos de a uno y, si no hay, arma tres de prueba. Tus mensajes van en negro y los del agente en durazno. Arriba hay tres pasos numerados: el actual va en naranja. También acepta PDF, Excel, PNG, CSV y texto. Un botón descarga `presupuestos-de-ejemplo.zip` (3 CSV y 2 PDF de `docs/`) para probar la carga. El zip es una copia: si cambian esos archivos, hay que rearmarlo.
 - Cuando el mail está autorizado, el botón de `/probar` dice «Confirmar y enviar la orden»; si no, «Descargar PDF de la orden», que además lo descarga solo. La tarjeta del proveedor ganador tiene el mismo botón.
 - API del agente publicada en Vercel.
 - La portada abre con el problema animado: el precio unitario más bajo del ejemplo termina siendo el total más caro, por el IVA. El tablero quedó en la sección siguiente.
@@ -23,6 +23,7 @@ Actualizá este archivo cuando cambie algo de acá.
 - Al confirmar, el agente entrega el PDF de la orden en el chat y en la respuesta de la API. El mail sigue saliendo solo a destinatarios autorizados. Si no lo están, igual queda el PDF y la orden se cierra.
 - Si ya hay una orden pendiente y el mensaje no trae presupuestos nuevos, el agente repite el ganador y vuelve a pedir «confirmo» o «cancelar». La orden no se borra.
 - Los archivos y los links de un mismo pedido se leen a la vez. La cotización de moneda se guarda 10 minutos y, si hay más de una, se piden juntas. Si el turno ya no tiene un segundo, no se llama al modelo.
+- Si escribís «hola» o mandás un solo presupuesto, el chat pregunta de a uno: qué necesitás, si tenés cotizaciones o querés tres de prueba, y después cada presupuesto. Con 2 ya compara. Los de prueba usan proveedores inventados y lo dicen en el ranking. El ejemplo de una línea sigue funcionando en el primer mensaje. Lo juntado se guarda en memoria 30 minutos, igual que la orden pendiente. Si recargás `/probar` a mitad del chat, el agente repite la pregunta en vez de decir que no entendió.
 
 - Si el presupuesto dice que sus precios son con o sin IVA, lo decide el código leyendo el documento, no el modelo. Antes, con los cinco de ejemplo, ganaba Papelera Sur con su total sin IVA.
 - Login opcional con Google en `/probar`, publicado el 2026-12-14. Se compara igual sin cuenta.
@@ -43,7 +44,7 @@ Ya está en `main`; falta probarla en la versión publicada.
 
 ## Límites a tener en cuenta
 
-- **El estado vive en memoria.** Órdenes pendientes y límites de envío se pierden al reiniciar. En Vercel puede haber varias instancias, así que un `confirmo` podría caer en una que no tiene la orden y responder «No hay ninguna orden pendiente». Esto sale de leer el código; no está reproducido.
+- **El estado vive en memoria.** Órdenes pendientes, el chat guiado y los límites de envío se pierden al reiniciar. En Vercel puede haber varias instancias, así que un `confirmo` o el segundo presupuesto podrían caer en una que no tiene el estado. Esto sale de leer el código; no está reproducido.
 - **«To: ASI:One» no es el agente.** ASI:One puede contestar sin pasarle el mensaje. En ese caso no hay mail y el log no tiene `Handling inbound text`. Para enviar hay que escribirle al agente, por «Chat with Agent» o el @handle. El 2026-12-12, a las 16:55:47 UTC, el log registró `Handling inbound text (515 chars)` y nada más. El «confirmo» de las 16:58 UTC no dejó línea. El proceso era el mismo desde las 16:36:33 UTC y no había otro `agent.py` en el sandbox. La frase que mostró el chat no está en este código.
 - **Catálogos adjuntos en ASI:One.** Hasta 10 MB por PDF y 80.000 caracteres de texto extraído por comparación, incluido el mensaje. Una lista mayorista de unas 13 páginas con tablas puede superar ese tope. Los documentos enviados mediante enlaces HTTPS usan el lector anterior.
 - **Posible conteo doble:** un archivo con un título como «Presupuesto N° 1» podría contarse como dos presupuestos (`split_message`). Visto en el código, sin probar.

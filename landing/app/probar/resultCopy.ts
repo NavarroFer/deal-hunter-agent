@@ -33,6 +33,7 @@ const labels: Record<string, string> = {
   "un monto no figura tal cual en el presupuesto; verificalo": "An amount does not appear as stated in the quote. Verify it",
   "algunos presupuestos tienen artículos o cantidades diferentes. revisá la matriz antes de comparar los totales.": "Some quotes differ in items or quantities. Review the price table before comparing totals.",
   "el presupuesto ganador no trae email. el mail no sale, y te dejo el pdf igual.": "The recommended quote has no email address. You can download the order as a PDF.",
+  "estos tres presupuestos son de prueba, con proveedores inventados.": "These three quotes are samples, with fictitious suppliers.",
   "resma a4 75g, 500 hojas": "A4 paper, 75 gsm, 500-sheet ream",
   "resma oficio 75g, 500 hojas": "Oficio paper, 75 gsm, 500-sheet ream",
   "resma a4 80g, 500 hojas": "A4 paper, 80 gsm, 500-sheet ream",
@@ -80,6 +81,7 @@ const statusCopy: Record<string, string> = {
   send_failed: "Could not send the purchase order. Please try again.",
   api_error: "Could not analyze the quote files. Check the files and try again.",
   needs_input: "The agent needs more information to compare these quotes. See the details below.",
+  awaiting_confirmation: "The purchase order is still waiting for you to confirm or cancel.",
 };
 
 export function replyMessage(reply: Reply, locale: Locale) {

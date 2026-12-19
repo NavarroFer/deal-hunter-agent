@@ -34,7 +34,7 @@ Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` m
 
 | Archivo | Qué hace |
 | --- | --- |
-| `deal_hunter.py` | Orquesta los dos turnos: comparar, después confirmar o cancelar |
+| `deal_hunter.py` | Orquesta el chat: si faltan presupuestos pregunta de a uno, después compara, confirma o cancela |
 | `quotes.py` | Lee presupuestos, normaliza moneda e IVA, puntúa. No usa la red |
 | `quote_sources.py` | Convierte adjuntos (PDF, Excel, PNG, CSV, texto) y links `https` a texto. Los PNG y los PDF escaneados usan OCR |
 | `purchase_order.py` | Mail y PDF de la orden (misma estética que la landing), destinatarios permitidos, límites y envío por Resend |
@@ -50,7 +50,7 @@ Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` m
 
 ## Recorrido de una compra
 
-1. **Entrada.** Texto, tabla markdown, adjuntos (texto, CSV, Excel, PDF, PNG) o links `https`. Si hay más de un archivo o link, se leen a la vez.
+1. **Entrada.** Texto, tabla markdown, adjuntos (texto, CSV, Excel, PDF, PNG) o links `https`. Si hay más de un archivo o link, se leen a la vez. Si el mensaje no trae 2 presupuestos, el agente pregunta de a uno y guarda lo que ya recibió durante 30 minutos. Si no hay presupuestos reales, puede armar tres de prueba con proveedores inventados. El ejemplo de una línea sigue comparando en el primer mensaje.
 2. **Separar.** `quotes.split_message` divide el mensaje en «qué necesito» y un bloque por presupuesto.
 3. **Leer.** Si todos los bloques tienen campos `Proveedor: …` completos, se leen con reglas locales. Si no, y hay modelo configurado, el modelo extrae un JSON. Si queda menos de un segundo de plazo, no se llama al modelo. El modelo solo extrae: las cuentas y el ranking son código. Los montos se piden tal como figuran y el código los contrasta con el presupuesto: corrige un separador de miles leído como decimal, descarta un total que el modelo haya calculado y avisa si un monto no aparece. Un email que devuelva el modelo vale solo si aparece en el texto del usuario.
 4. **Normalizar.** Una moneda (la cotización que diga el mensaje, o `open.er-api.com`) y con IVA (21% si el presupuesto no da la tasa). Si el documento dice que sus precios son con o sin IVA, eso pisa lo que haya respondido el modelo (`quotes.stated_iva`). Un total con IVA junto a precios sin IVA (o al revés) se reemplaza por la suma de los ítems. La tasa de referencia se reutiliza 10 minutos. Si falta más de una, se piden juntas.
@@ -64,7 +64,7 @@ Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` m
 
 | `status` | Significa |
 | --- | --- |
-| `needs_input` | Faltan presupuestos, no se pudieron leer o falta una cotización de moneda |
+| `needs_input` | Falta el pedido o los presupuestos, no se pudieron leer o falta una cotización de moneda |
 | `awaiting_confirmation` | Hay ganador y espera `confirmo` o `cancelar`. Un mensaje sin presupuestos nuevos vuelve a pedir lo mismo |
 | `no_winner` | Ninguno es elegible |
 | `sent` | Orden enviada por mail, con el PDF en la misma respuesta |
@@ -78,7 +78,7 @@ Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` m
 
 `POST /message` y `POST /api-comparison` aceptan `Content-Type: application/json`:
 
-- `/message` compara presupuestos en el flujo habitual y recibe `confirmo` o `cancelar`.
+- `/message` compara presupuestos en el flujo habitual, sostiene el chat guiado y recibe `confirmo` o `cancelar`. Si todavía no hay ranking, la respuesta puede traer `intake` con el paso actual.
 - `/api-comparison` analiza con OpenAI y convierte los PDF con LlamaParse. Devuelve, además, la matriz de precios unitarios.
 - `GET /demo-comparison` entrega el ranking de muestra precargado.
 
@@ -104,7 +104,7 @@ Cuerpo para las operaciones POST:
 | --- | --- |
 | `app/page.tsx` | Portada: arma `components/hero.tsx` y `components/sections.tsx` |
 | `app/components/client.tsx` | Botones de la portada (la confirmación ahí es una simulación) |
-| `app/probar/` | Subida de archivos, ranking y confirmación |
+| `app/probar/` | Chat guiado, subida de archivos, ranking y confirmación |
 | `app/History.tsx` (`/historial` y `/en/history`) | Historial por proveedor: cómo cambian total, precio por artículo, entrega, pago, datos y puntaje. Lee de Supabase desde el navegador, con RLS |
 | `lib/history.ts`, `lib/supabase.ts` | Qué se guarda de cada comparación (`guardar_comparacion`) y la sesión |
 | `app/probar/Account.tsx` | Login opcional con Google (Supabase Auth, desde el navegador). Comparar no depende de la sesión y el agente no la recibe |
