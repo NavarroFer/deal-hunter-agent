@@ -5,22 +5,38 @@ import { Paperclip, Send } from "lucide-react";
 import { type DragEvent, type FormEvent, useEffect, useRef, useState } from "react";
 import { attach, type Attachment, MAX_DATA, MAX_FILES, rejection } from "./files";
 import { replyDetails, replyMessage } from "./resultCopy";
-import { money, type Reply, Results } from "./Results";
+import { money, type Ranking, type Reply, Results } from "./Results";
 import { SaveStatus } from "./SaveStatus";
 import { Upload } from "./Upload";
+import { priorityPresets, toPreference, type Preference, type Priority, type ScoreWeights } from "../../lib/data";
+import { PriorityPicker } from "./PriorityPicker";
 
-type Mode = "standard" | "live" | "demo";
 type ComparisonCurrency = "" | "ARS" | "USD";
 type Line = { role: "agent" | "me"; text: string };
 
-async function ask(locale: Locale, text: string, files: Attachment[] = [], mode: Mode = "standard", currency: ComparisonCurrency = ""): Promise<Reply> {
+async function ask(locale: Locale, {
+  mode = "standard", text = "", files = [], currency, preference, revision, comparisonId,
+}: {
+  mode?: "standard" | "live" | "demo" | "rerank";
+  text?: string;
+  files?: Attachment[];
+  currency?: ComparisonCurrency;
+  preference?: Preference | null;
+  revision?: string;
+  comparisonId?: string;
+}): Promise<Reply> {
   const t = translator(locale);
-  const response = await fetch(
-    mode === "live" ? "/api/agent?mode=live&lang="+locale : "/api/agent?lang="+locale,
+  const query = new URLSearchParams({ lang: locale });
+  if (mode === "live" || mode === "rerank") query.set("mode", "live");
+  if (mode === "demo" && preference) query.set("preference", JSON.stringify(preference));
+  const response = await fetch(`/api/agent?${query}`,
     mode === "demo" ? undefined : {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, files, comparison_currency: currency || undefined }),
+      body: JSON.stringify({
+        text, files, comparison_currency: currency || undefined, preference,
+        comparison_revision: revision, comparison_id: comparisonId, action: mode === "rerank" ? "rerank" : undefined,
+      }),
     },
   ).catch(() => {
     throw new Error(t("No pude conectarme. Revisá tu internet y probá de nuevo.", "Could not connect. Check your internet connection and try again."));
@@ -35,6 +51,10 @@ const Ghosts = ({ reading = false }: { reading?: boolean }) => (
     {[0, 1, 2].map((n) => <li key={n}><i /><i /><i /></li>)}
   </ul>
 );
+
+function sameWeights(left: ScoreWeights, right?: ScoreWeights) {
+  return (Object.keys(left) as (keyof ScoreWeights)[]).every((key) => left[key] === right?.[key]);
+}
 
 function clean(text: string) {
   return text.replace(/^### .*\n+/, "").trim();
@@ -62,12 +82,16 @@ export function TryAgent({ locale }: { locale: Locale }) {
   const [files, setFiles] = useState<File[]>([]);
   const [need, setNeed] = useState("");
   const [currency, setCurrency] = useState<ComparisonCurrency>("");
+  const [priority, setPriority] = useState<Priority>("balanced");
+  const [custom, setCustom] = useState<ScoreWeights>(priorityPresets.balanced);
+  const [priorityEdited, setPriorityEdited] = useState(false);
   const [rejected, setRejected] = useState("");
   const [over, setOver] = useState(false);
   const [reply, setReply] = useState<Reply | null>(null);
+  const [savedComparison, setSavedComparison] = useState<Ranking | null>(null);
   const [answer, setAnswer] = useState<Reply | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"" | "compare" | "answer" | "chat">("");
+  const [busy, setBusy] = useState<"" | "compare" | "answer" | "chat" | "rerank">("");
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, setDraft] = useState("");
   const [chatFile, setChatFile] = useState<File | null>(null);
@@ -76,8 +100,15 @@ export function TryAgent({ locale }: { locale: Locale }) {
   const outcome = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const started = useRef(false);
+  const activeRevision = useRef<string | undefined>(undefined);
   const intake = reply?.intake;
   const ranking = Boolean(reply?.data);
+  const preference = toPreference(priority, custom);
+  const picker = {
+    locale, priority, custom, disabled: busy !== "",
+    onPriority: (next: Priority) => { setPriority(next); setPriorityEdited(true); },
+    onCustom: (next: ScoreWeights) => { setCustom(next); setPriorityEdited(true); },
+  };
 
   useEffect(() => {
     if (answer) outcome.current?.focus();
@@ -107,6 +138,24 @@ export function TryAgent({ locale }: { locale: Locale }) {
     add([...event.dataTransfer.files]);
   }
 
+  function receive(next: Reply) {
+    setReply(next);
+    setLines((current) => [...current, { role: "agent", text: spoken(next, locale) }]);
+    if (next.intake?.need && !need) setNeed(next.intake.need);
+    if (next.data && next.status !== "demo") {
+      activeRevision.current = next.data.comparison_revision;
+      setSavedComparison(next.data.sample ? null : next.data);
+    }
+    const weights = next.data?.weights;
+    if (weights) {
+      const preset = (Object.keys(priorityPresets) as (keyof typeof priorityPresets)[]).find(
+        (key) => sameWeights(priorityPresets[key], weights),
+      );
+      setPriority(preset ?? "custom");
+      if (!preset) setCustom(weights);
+    }
+  }
+
   async function talk(text: string, attached: Attachment[] = [], silent = false, shown = text) {
     setBusy("chat");
     setError("");
@@ -114,10 +163,11 @@ export function TryAgent({ locale }: { locale: Locale }) {
       setLines((current) => [...current, { role: "me", text: shown || attached.map((file) => file.name).join(", ") }]);
     }
     try {
-      const next = await ask(locale, text, attached);
-      setReply(next);
+      const next = await ask(locale, {
+        text, files: attached, preference: !silent && priorityEdited ? preference : null,
+      });
+      receive(next);
       setAnswer(null);
-      setLines((current) => [...current, { role: "agent", text: spoken(next, locale) }]);
       if (next.data) showResult();
     } catch (e) {
       setError((e as Error).message);
@@ -129,7 +179,7 @@ export function TryAgent({ locale }: { locale: Locale }) {
   async function send(event?: FormEvent) {
     event?.preventDefault();
     const text = draft.trim();
-    if (!text && !chatFile) return;
+    if ((!text && !chatFile) || !preference) return;
     let attached: Attachment[] = [];
     if (chatFile) {
       const problem = rejection(chatFile, locale);
@@ -146,7 +196,9 @@ export function TryAgent({ locale }: { locale: Locale }) {
   }
 
   async function compare(mode: "live" | "demo") {
+    if (!preference) return;
     setReply(null);
+    setSavedComparison(null);
     setAnswer(null);
     const missingFiles = mode === "live" && files.length < 2;
     setError(missingFiles ? t("Subí al menos dos presupuestos para compararlos.", "Upload at least two supplier quotes to compare.") : "");
@@ -155,9 +207,8 @@ export function TryAgent({ locale }: { locale: Locale }) {
     showResult();
     try {
       if (mode === "demo") {
-        const next = await ask(locale, "", [], mode);
-        setReply(next);
-        setLines((current) => [...current, { role: "agent", text: spoken(next, locale) }]);
+        const next = await ask(locale, { mode, preference });
+        receive(next);
         return;
       }
       const attached = await Promise.all(files.map((file) => attach(file, locale)));
@@ -165,9 +216,10 @@ export function TryAgent({ locale }: { locale: Locale }) {
         throw new Error(t("Los archivos pesan demasiado juntos (máximo 2,8 MB). Sacá alguno o comprimí el PDF.", "The files exceed the 2.8 MB combined limit. Remove a file or compress a PDF."));
       }
       const wanted = need.trim().replace(/^(?:necesito|i need)\s+/i, "");
-      const next = await ask(locale, wanted ? `Necesito ${wanted}, comparame` : "", attached, mode, currency);
-      setReply(next);
-      setLines((current) => [...current, { role: "agent", text: spoken(next, locale) }]);
+      const next = await ask(locale, {
+        mode, text: wanted ? `Necesito ${wanted}, comparame` : "", files: attached, currency, preference,
+      });
+      receive(next);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -183,21 +235,35 @@ export function TryAgent({ locale }: { locale: Locale }) {
   }
 
   async function restart() {
+    setBusy("chat");
+    try {
+      const reset = await ask(locale, { text: "cancelar", revision: activeRevision.current });
+      if (reset.status !== "cancelled") {
+        setError(replyMessage(reset, locale));
+        setBusy("");
+        return;
+      }
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy("");
+      return;
+    }
+    activeRevision.current = undefined;
     setFiles([]);
     setNeed("");
     setCurrency("");
+    setPriority("balanced");
+    setCustom(priorityPresets.balanced);
+    setPriorityEdited(false);
     setRejected("");
     setError("");
     setReply(null);
+    setSavedComparison(null);
     setAnswer(null);
     setDraft("");
     setChatFile(null);
+    setUpload(false);
     setLines([]);
-    try {
-      await ask(locale, "cancelar");
-    } catch {
-      /* The next hello starts a fresh guided chat even if nothing was pending. */
-    }
     await talk("hola", [], true);
   }
 
@@ -205,14 +271,37 @@ export function TryAgent({ locale }: { locale: Locale }) {
     setBusy("answer");
     setError("");
     try {
-      const next = await ask(locale, word);
+      const next = await ask(locale, { text: word, revision: reply?.data?.comparison_revision });
       setAnswer(next);
+      if (next.status !== "send_failed") activeRevision.current = undefined;
       if (next.status === "delivered" && next.pdf && next.pdf_name) {
         const link = document.createElement("a");
         link.href = `data:application/pdf;base64,${next.pdf}`;
         link.download = next.pdf_name;
         link.click();
       }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function changeRanking() {
+    if (!reply || !preference || busy || answer) return;
+    setBusy("rerank");
+    setError("");
+    try {
+      const next = await ask(locale, {
+        mode: reply.status === "demo" ? "demo" : "rerank", preference,
+        comparisonId: reply.data?.comparison_id,
+      });
+      if (!next.data) {
+        setError(replyMessage(next, locale));
+        return;
+      }
+      setReply(next);
+      if (next.status !== "demo") activeRevision.current = next.data.comparison_revision;
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -228,13 +317,23 @@ export function TryAgent({ locale }: { locale: Locale }) {
     : reply?.status === "no_winner"
       ? t("Ningún presupuesto se puede elegir", "No quotes are eligible")
       : `${t("Conviene", "Recommended")} ${data.winner}: ${money(data.rows[0].total, data.currency, locale)}`;
-  const announcement = busy === "compare" ? t("Comparando…", "Comparing…") : busy === "chat" ? t("Estoy leyendo…", "Reading…") : error || title || (reply ? replyMessage(reply, locale) : "");
+  const requestedWeights = typeof preference === "string" ? priorityPresets[preference] : preference;
+  const canReorder = !answer && (reply?.status === "demo" || !!data?.comparison_id);
+  const rankingChanged = !!requestedWeights && !sameWeights(requestedWeights, data?.weights);
+  const announcement = busy === "compare" ? t("Comparando…", "Comparing…")
+    : busy === "rerank" ? t("Reordenando…", "Updating ranking…") : busy === "chat" ? t("Estoy leyendo…", "Reading…") : error || title || (reply ? replyMessage(reply, locale) : "");
   const step = ranking ? "rank" : intake?.step ?? "need";
   const placeholder = step === "need"
     ? t("200 resmas A4", "200 reams of A4 paper")
     : step === "source"
       ? t("tengo presupuestos", "I have the quotes")
       : t("Pegá el presupuesto o adjuntalo", "Paste the quote or attach it");
+  const initialPriority = (
+    <details className="initial-priority">
+      <summary>{t("Prioridad de compra (opcional)", "Purchase priority (optional)")}</summary>
+      <PriorityPicker {...picker} />
+    </details>
+  );
 
   return (
     <div className="try-grid">
@@ -274,12 +373,13 @@ export function TryAgent({ locale }: { locale: Locale }) {
 
           {!ranking && (
             <>
+              {!upload && step !== "need" && initialPriority}
               {step === "source" && (
                 <div className="choices">
-                  <button className="btn primary" type="button" disabled={busy !== ""} onClick={() => void talk("armame tres de prueba", [], false, t("Armame tres de prueba", "Build three sample quotes"))}>
+                  <button className="btn primary" type="button" disabled={busy !== "" || !preference} onClick={() => void talk("armame tres de prueba", [], false, t("Armame tres de prueba", "Build three sample quotes"))}>
                     {t("Armame tres de prueba", "Build three sample quotes")}
                   </button>
-                  <button className="btn secondary" type="button" disabled={busy !== ""} onClick={() => void talk("tengo presupuestos", [], false, t("Tengo presupuestos", "I have quotes"))}>
+                  <button className="btn secondary" type="button" disabled={busy !== "" || !preference} onClick={() => void talk("tengo presupuestos", [], false, t("Tengo presupuestos", "I have quotes"))}>
                     {t("Tengo presupuestos", "I have quotes")}
                   </button>
                 </div>
@@ -322,7 +422,7 @@ export function TryAgent({ locale }: { locale: Locale }) {
                       />
                     </label>
                   )}
-                  <button className="btn primary" type="submit" disabled={busy !== "" || (!draft.trim() && !chatFile)}>
+                  <button className="btn primary" type="submit" disabled={busy !== "" || !preference || (!draft.trim() && !chatFile)}>
                     {t("Enviar", "Send")} <Send aria-hidden="true" />
                   </button>
                 </div>
@@ -381,6 +481,8 @@ export function TryAgent({ locale }: { locale: Locale }) {
             </label>
             <p className="hint" id="need-hint">{t("Si indicás una cantidad, el agente la tiene en cuenta al comparar.", "If you specify a quantity, the agent checks it when comparing quotes.")}</p>
 
+            {!ranking && initialPriority}
+
             <label className="comparison-currency">
               {t("Moneda de comparación", "Comparison currency")}
               <select
@@ -402,10 +504,10 @@ export function TryAgent({ locale }: { locale: Locale }) {
             </p>
 
             <div className="actions">
-              <button className="btn primary" type="submit" disabled={busy !== ""}>
+              <button className="btn primary" type="submit" disabled={busy !== "" || !preference}>
                 {busy === "compare" ? t("Comparando…", "Comparing…") : t("Comparar presupuestos", "Compare quotes")}
               </button>
-              <button className="btn secondary" type="button" disabled={busy !== ""} onClick={() => compare("demo")}>
+              <button className="btn secondary" type="button" disabled={busy !== "" || !preference} onClick={() => compare("demo")}>
                 {t("Ver demo con 5 presupuestos", "Try the five-quote demo")}
               </button>
             </div>
@@ -414,13 +516,13 @@ export function TryAgent({ locale }: { locale: Locale }) {
       </div>
 
       <p className="sr-only" role="status">{announcement}</p>
-      {ranking || busy === "compare" ? (
+      {ranking || busy === "compare" || error && upload ? (
         <section
           className="result"
           ref={result}
           tabIndex={-1}
           aria-label={t("Resultado de la comparación", "Comparison results")}
-          aria-busy={busy === "compare"}
+          aria-busy={busy === "compare" || busy === "rerank"}
         >
           {busy === "compare" ? (
             <>
@@ -430,25 +532,34 @@ export function TryAgent({ locale }: { locale: Locale }) {
             </>
           ) : !data ? (
             <>
-              <p className={reply?.status === "api_error" ? "note bad" : "note"}>{reply ? replyMessage(reply, locale) : ""}</p>
+              <p className={error || reply?.status === "api_error" ? "note bad" : "note"}>{error || (reply ? replyMessage(reply, locale) : "")}</p>
               {agentDetails && (
                 <details className="hint"><summary>Original agent response (Spanish)</summary><p>{agentDetails}</p></details>
               )}
             </>
           ) : (
             <>
-              {reply && reply.status !== "demo" && <SaveStatus locale={locale} data={data} />}
+              {savedComparison && <SaveStatus locale={locale} data={savedComparison} />}
               {reply && (
                 <Results
                   locale={locale}
                   reply={reply}
                   data={data}
-                  busy={busy === "answer" ? "answer" : ""}
+                  busy={busy}
                   settled={settled}
                   answer={answer}
                   error={error}
                   outcome={outcome}
                   respond={respond}
+                  rankingOptions={canReorder ? (
+                    <details className="card result-priorities">
+                      <summary>{t("Cambiar prioridad del ranking", "Change ranking priority")}</summary>
+                      <PriorityPicker {...picker} />
+                      <button type="button" className="btn secondary small" disabled={busy !== "" || !rankingChanged} onClick={changeRanking}>
+                        {busy === "rerank" ? t("Reordenando…", "Updating…") : t("Actualizar ranking", "Update ranking")}
+                      </button>
+                    </details>
+                  ) : undefined}
                 />
               )}
             </>

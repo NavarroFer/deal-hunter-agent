@@ -19,6 +19,7 @@ from collections import Counter, OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from typing import Any, Callable
+from uuid import uuid4
 
 import purchase_order
 import quote_sources
@@ -263,17 +264,6 @@ def sample_request(need: str) -> str:
     return f"{labeled}, comparame: " + " || ".join(quotes)
 
 
-def _mark_samples(result: dict[str, Any]) -> dict[str, Any]:
-    if result.get("data") is None:
-        return result
-    result["data"]["notes"] = [_SAMPLE_NOTE, *result["data"].get("notes", [])]
-    if _SAMPLE_NOTE not in result["text"]:
-        result["text"] = result["text"].replace("\n\n`lectura:", f"\n\n_{_SAMPLE_NOTE}_\n\n`lectura:", 1)
-        if _SAMPLE_NOTE not in result["text"]:
-            result["text"] += f"\n\n_{_SAMPLE_NOTE}_"
-    return result
-
-
 def _held(intake: dict) -> int:
     return len(intake["quotes"]) + len(intake["attachments"])
 
@@ -317,10 +307,12 @@ def _dispatch_compare(
     attachments: list[tuple[str, str, bytes]],
     deadline: float,
     chat_documents: bool,
+    *, weights: dict[str, int] | None, keep_comparison: bool,
 ) -> dict[str, Any]:
     if chat_documents and attachments:
-        return run_live(text, sender=sender, attachments=attachments, chat_documents=True)
-    return _compare(sender, text, attachments, deadline)
+        return run_live(text, sender=sender, attachments=attachments, chat_documents=True,
+                        weights=weights, keep_comparison=keep_comparison)
+    return _compare(sender, text, attachments, deadline, weights=weights, keep_comparison=keep_comparison)
 
 
 def _guide(
@@ -329,8 +321,9 @@ def _guide(
     attachments: list[tuple[str, str, bytes]],
     deadline: float,
     chat_documents: bool,
+    *, intake: dict, weights: dict[str, int] | None, keep_comparison: bool,
 ) -> dict[str, Any]:
-    intake = _current_intake(sender) or _empty_intake()
+    intake.update(weights=weights, keep_comparison=keep_comparison)
     if attachments:
         intake["attachments"].extend(attachments)
         if text and not _looks_like_quote(text, []) and not _SMALL_TALK.match(text) and not intake["need"]:
@@ -358,7 +351,8 @@ def _guide(
         if _NO_QUOTES.match(text) or q.plain(text) == "no":
             need = str(intake["need"])
             _drop_intake(sender)
-            return _mark_samples(_compare(sender, sample_request(need), [], deadline))
+            return _compare(sender, sample_request(need), [], deadline, weights=weights,
+                            keep_comparison=keep_comparison, sample=True)
         if _HAS_QUOTES.match(text):
             intake["phase"] = "collect"
             _save_intake(sender, intake)
@@ -380,13 +374,17 @@ def _guide(
     if held >= 2:
         assembled, files = _assembled(intake)
         _drop_intake(sender)
-        return _dispatch_compare(sender, assembled, files, deadline, chat_documents)
+        return _dispatch_compare(sender, assembled, files, deadline, chat_documents,
+                                 weights=weights, keep_comparison=keep_comparison)
     _save_intake(sender, intake)
     return _ask_next(intake)
 
 
-def _cancel(sender: str) -> dict[str, Any]:
+def _cancel(sender: str, revision: str | None) -> dict[str, Any]:
     with _lock:
+        current = _pending.get(sender)
+        if current and current.get("revision") != revision:
+            return _result("La comparación cambió. Revisá el resultado antes de cancelar.", "comparison_unavailable")
         cancelled = _pending.pop(sender, None)
         intake = _intake.pop(sender, None)
     if cancelled:
@@ -501,7 +499,7 @@ def _extract(blocks: list[str], text: str, deadline: float) -> tuple[list[q.Quot
     return local, "reglas locales", f"Leí con reglas locales porque {problem}."
 
 
-def _card(ranked: list[q.Quote], need: str, base: str, notes: list[str]) -> str:
+def _card(ranked: list[q.Quote], need: str, base: str, notes: list[str], weights: dict[str, int]) -> str:
     cell = lambda value: str(value).replace("|", "/").replace("\n", " ")
     lines = [f"**Compra:** {cell(need) or 'sin detalle'}", "",
              f"| # | Proveedor | Total comparable ({base}, con IVA) | Entrega | Pago | Puntaje |",
@@ -515,7 +513,7 @@ def _card(ranked: list[q.Quote], need: str, base: str, notes: list[str]) -> str:
     winner = ranked[0]
     priciest = max(x.comparable for x in ranked)
     saving = priciest - winner.comparable
-    reasons = ", ".join(f"{name} {winner.parts[name]:.1f}/{weight}" for name, weight in q.WEIGHTS.items())
+    reasons = ", ".join(f"{name} {winner.parts[name]:.1f}/{weight}" for name, weight in weights.items())
     strengths = []
     if winner.comparable == min(x.comparable for x in ranked):
         strengths.append("el más barato")
@@ -598,7 +596,8 @@ def _source_blocks(source: str, markdown: bool) -> list[str]:
 
 
 def _compare(sender: str, text: str, attachments: list[tuple[str, str, bytes]],
-             deadline: float) -> dict[str, Any]:
+             deadline: float, *, weights: dict[str, int] | None = None,
+             keep_comparison: bool = False, sample: bool = False) -> dict[str, Any]:
     need, blocks = q.split_message(text)
     urls = list(dict.fromkeys(u.rstrip(".,;)") for u in re.findall(r"https?://[^\s|<>\"']+", text)))[:5]
     extra, notes = _load_sources(attachments, urls)
@@ -612,7 +611,11 @@ def _compare(sender: str, text: str, attachments: list[tuple[str, str, bytes]],
 
     found, method, note = _extract(blocks, full_text, deadline)
     notes += [note] if note else []
-    return _rank_comparison(sender, text, need, found, method, notes, deadline)
+    if sample:
+        notes.insert(0, _SAMPLE_NOTE)
+    return _rank_comparison(sender, text, need, found, method, notes, deadline,
+                            weights=weights if weights is not None else q.prompt_weights(need),
+                            keep_comparison=keep_comparison)
 
 
 def _live_document(name: str, mime: str, data: bytes) -> tuple[str, bool]:
@@ -628,11 +631,14 @@ def _live_document(name: str, mime: str, data: bytes) -> tuple[str, bool]:
 
 def run_live(text: str, *, sender: str, attachments: list[tuple[str, str, bytes]],
              comparison_currency: str | None = None,
-             chat_documents: bool = False) -> dict[str, Any]:
+             chat_documents: bool = False, weights: dict[str, int] | None = None,
+             keep_comparison: bool = False) -> dict[str, Any]:
     """Read quote documents and run the shared comparison and order logic."""
     if not resolve_llm_config(openai_only=True)["api_key"]:
         return _result("Agregá OPENAI_API_KEY a fetch-agent/.env.", "api_error")
     need, inline = q.split_message(text)
+    if weights is None:
+        weights = q.prompt_weights(need)
     expected = len(attachments) + len(inline)
     if expected > 5 or (expected < 2 and not attachments and len(text.strip()) < 30):
         return _help("Para el análisis con la API, usá de 2 a 5 presupuestos en total.")
@@ -675,6 +681,7 @@ def run_live(text: str, *, sender: str, attachments: list[tuple[str, str, bytes]
     return _rank_comparison(
         sender, text, need, found, method, notes, time.monotonic() + 4.0, include_items=True,
         comparison_currency=comparison_currency, chat_documents=chat_documents,
+        weights=weights, keep_comparison=keep_comparison,
     )
 
 
@@ -739,7 +746,8 @@ def _unit_price_table(matrix: dict, currency: str) -> str:
 def _rank_comparison(
     sender: str, text: str, need: str, found: list[q.Quote], method: str, notes: list[str],
     deadline: float, *, include_items: bool = False, comparison_currency: str | None = None,
-    chat_documents: bool = False,
+    chat_documents: bool = False, weights: dict[str, int] = q.WEIGHTS,
+    keep_comparison: bool = False,
 ) -> dict[str, Any]:
     wanted = q.requested_quantity(need)
     for x in found:
@@ -782,6 +790,7 @@ def _rank_comparison(
         with _lock:
             _pending.pop(sender, None)
             _sent.pop(sender, None)
+            _intake.pop(sender, None)
         body = _unit_price_table(matrix, base)
         detail = "\n".join(notes + fx_notes)
         result = _result(
@@ -791,58 +800,92 @@ def _rank_comparison(
         )
         result["data"] = {"currency": base, "unit_prices": matrix, "notes": notes + fx_notes}
         return result
-    ranked = q.evaluate(priced, base, rates, wanted, date.today())
+    ranked = q.evaluate(priced, base, rates, wanted, date.today(), weights=weights)
     need = re.sub(r"https?://\S+", "", need).split("\n")[0]
     need = re.sub(r"[,;:.]?\s*\bcompar\w*.*$", "", need, flags=re.IGNORECASE).strip(" :,;")[:160]
-    card = _card(ranked, need, base, notes + fx_notes)
-    footer = f"`lectura: {method}`"
-    winner = ranked[0]
+    buyer = re.search(r"comprador\s*:\s*([^;\n|.]+)", text, re.IGNORECASE)
+    comparison = {
+        "quotes": ranked, "need": need, "base": base, "rates": rates, "notes": notes + fx_notes,
+        "method": method, "include_items": include_items, "chat_documents": chat_documents,
+        "buyer": (buyer.group(1).strip() if buyer else os.getenv("PO_BUYER_NAME", "").strip())
+        or "Comprador no informado",
+    }
     with _lock:
         _pending.pop(sender, None)
         _sent.pop(sender, None)
+        _intake.pop(sender, None)
+        return _publish_ranking(sender, comparison, weights, keep_comparison=keep_comparison)
+
+
+def _score_output(row: dict) -> dict:
+    return {**row, "score": round(row["score"], 1),
+            "parts": {name: round(value, 1) for name, value in row["parts"].items()}}
+
+
+def rank_demo(demo: dict, weights: dict[str, int]) -> dict:
+    data = demo["data"]
+    inputs = [{**row, "missing_count": sum(note.startswith("falta ") for note in row["problems"])}
+              for row in data["rows"]]
+    rows = q.score_rows(inputs, weights)
+    for row in rows:
+        del row["missing_count"]
+    return {**demo, "data": {**data, "winner": rows[0]["supplier"],
+                            "saving": max(row["total"] for row in rows) - rows[0]["total"],
+                            "weights": weights, "rows": [_score_output(row) for row in rows]}}
+
+
+def _publish_ranking(sender: str, comparison: dict, weights: dict[str, int], *,
+                     keep_comparison: bool, previous: dict | None = None) -> dict[str, Any]:
+    """Format the result and update its order while the caller holds the state lock."""
+    ranked = comparison["quotes"]
+    need, base, notes, method = (comparison[key] for key in ("need", "base", "notes", "method"))
+    card = _card(ranked, need, base, notes, weights)
+    footer = f"`lectura: {method}`"
+    winner = ranked[0]
     # The same ranking as structured data, for the web front end.
     data = {
-        "need": need, "currency": base, "notes": notes + fx_notes, "method": method,
+        "need": need, "currency": base, "notes": notes.copy(), "method": method, "weights": weights,
         "winner": winner.supplier,
         "saving": max(x.comparable for x in ranked) - winner.comparable,
-        "rows": [{
-            "supplier": x.supplier, "total": x.comparable, "delivery_days": x.delivery_days,
-            "payment": x.payment, "score": round(x.score, 1), "eligible": x.eligible,
-            "parts": {name: round(value, 1) for name, value in x.parts.items()},
-            "problems": ([f"falta {', '.join(x.missing())}"] if x.missing() else []) + x.warnings,
-        } for x in ranked],
+        "rows": [_score_output({**q.quote_row(x), "score": x.score, "parts": x.parts}) for x in ranked],
     }
-    if include_items:
-        matrix = _unit_price_matrix(ranked, base, rates)
+    if _SAMPLE_NOTE in notes:
+        data["sample"] = True
+    if comparison["include_items"]:
+        matrix = _unit_price_matrix(ranked, base, comparison["rates"])
         data["unit_prices"] = matrix
-        if chat_documents and matrix["items"]:
+        if comparison["chat_documents"] and matrix["items"]:
             card += "\n\n" + _unit_price_table(matrix, base)
         if any(None in row["offers"] or row["quantity"] is None for row in matrix["items"]):
             data["notes"].append("Algunos presupuestos tienen artículos o cantidades diferentes. Revisá la matriz antes de comparar los totales.")
-    _drop_intake(sender)
     if not winner.eligible:
         return {**_result(f"{card}\n\nNinguno es elegible, así que no preparo ninguna orden. "
                           f"Pediles presupuestos nuevos.\n\n{footer}", "no_winner", method),
                 "data": data}
 
     to, is_test = purchase_order.recipient_for(winner.email)
-    buyer = re.search(r"comprador\s*:\s*([^;\n|.]+)", text, re.IGNORECASE)
     today = date.today()
     order = {
-        "created": time.monotonic(),
-        "number": purchase_order.new_number(today),
-        "today": today,
-        "buyer": (buyer.group(1).strip() if buyer else os.getenv("PO_BUYER_NAME", "").strip())
-        or "Comprador no informado",
+        "created": previous["created"] if previous else time.monotonic(),
+        "number": previous["number"] if previous else purchase_order.new_number(today),
+        "today": previous["today"] if previous else today,
+        "buyer": comparison["buyer"],
         "need": need,
         "quote": winner,
         "currency": winner.currency or base,
         "message": None,
     }
-    with _lock:
-        _pending[sender] = order
-        while len(_pending) > _MAX_PENDING:
-            _pending.popitem(last=False)
+    if keep_comparison:
+        order.update(
+            comparison=comparison, comparison_id=previous["comparison_id"] if previous else uuid4().hex,
+            weights=weights, revision=previous["revision"] if previous and previous["weights"] == weights else uuid4().hex,
+        )
+        data["comparison_id"] = order["comparison_id"]
+        data["comparison_revision"] = order["revision"]
+    _pending[sender] = order
+    _pending.move_to_end(sender)
+    while len(_pending) > _MAX_PENDING:
+        _pending.popitem(last=False)
     if is_test and to:
         delivery = f"Modo prueba: el mail va a {purchase_order.mask(to)}, no al proveedor. El PDF te lo dejo acá."
     elif to:
@@ -860,8 +903,22 @@ def _rank_comparison(
     ), "data": data}
 
 
-def _confirm(sender: str, deadline: float) -> dict[str, Any]:
+def rerank(sender: str, comparison_id: str, weights: dict[str, int]) -> dict[str, Any]:
     with _lock:
+        order = _pending.get(sender)
+        if (not order or order.get("comparison_id") != comparison_id or order.get("message") is not None
+                or time.monotonic() - order["created"] > _PENDING_TTL):
+            return _result("La comparación ya no está disponible. Volvé a comparar los presupuestos.", "comparison_unavailable")
+        comparison = order["comparison"]
+        updated = {**comparison, "quotes": q.rank_quotes(comparison["quotes"], weights)}
+        return _publish_ranking(sender, updated, weights, keep_comparison=True, previous=order)
+
+
+def _confirm(sender: str, deadline: float, revision: str | None = None) -> dict[str, Any]:
+    with _lock:
+        current = _pending.get(sender)
+        if current and current.get("revision") != revision:
+            return _result("La comparación cambió. Revisá el resultado antes de confirmar.", "comparison_unavailable")
         order = _pending.pop(sender, None)
         already = _sent.get(sender)
     if order is None or time.monotonic() - order["created"] > _PENDING_TTL:
@@ -930,6 +987,9 @@ def run(
     load_attachments: Callable[[], list[tuple[str, str, bytes]]] | None = None,
     budget_seconds: float = 13.0,
     chat_documents: bool = False,
+    comparison_revision: str | None = None,
+    weights: dict[str, int] | None = None,
+    keep_comparison: bool = False,
 ) -> dict[str, Any]:
     started = time.perf_counter()
     deadline = time.monotonic() + budget_seconds
@@ -943,22 +1003,21 @@ def run(
         except Exception as exc:
             return _help(f"No pude descargar el adjunto ({type(exc).__name__}). Pegá el texto.")
 
-    if _CONFIRM.match(text) and not attachments and (
-        _current_pending(sender) or not _current_intake(sender)
-    ):
-        result = _confirm(sender, deadline)
-    elif _STOP.match(text) and not attachments:
-        result = _cancel(sender)
-    elif _CANCEL.match(text) and not attachments and not _current_intake(sender):
-        result = _cancel(sender)
-    elif not _brings_quotes(text, attachments) and not _current_intake(sender) and (
-        order := _current_pending(sender)
-    ):
+    intake = _current_intake(sender)
+    order = _current_pending(sender)
+    if intake:
+        weights = weights if weights is not None else intake.get("weights")
+        keep_comparison = keep_comparison or intake.get("keep_comparison", False)
+
+    if _CONFIRM.match(text) and not attachments and (order or not intake):
+        result = _confirm(sender, deadline, comparison_revision)
+    elif not attachments and (_STOP.match(text) or (_CANCEL.match(text) and not intake)):
+        result = _cancel(sender, comparison_revision)
+    elif order and not intake and not _brings_quotes(text, attachments):
         result = _remind(order)
     elif _source_count(text, attachments) >= 2 or (
-        _brings_quotes(text, attachments) and _current_pending(sender)
+        _brings_quotes(text, attachments) and order
     ):
-        intake = _current_intake(sender)
         if intake:
             if intake.get("need") and text and not _NEED_HINT.search(text):
                 text = f"{intake['need']}\n\n{text}".strip()
@@ -966,8 +1025,10 @@ def run(
                 text = "\n\n".join(part for part in [text, *intake["quotes"]] if part)
             attachments = [*(intake.get("attachments") or []), *attachments][:5]
             _drop_intake(sender)
-        result = _dispatch_compare(sender, text, attachments, deadline, chat_documents)
+        result = _dispatch_compare(sender, text, attachments, deadline, chat_documents,
+                                   weights=weights, keep_comparison=keep_comparison)
     else:
-        result = _guide(sender, text, attachments, deadline, chat_documents)
+        result = _guide(sender, text, attachments, deadline, chat_documents, intake=intake or _empty_intake(),
+                        weights=weights, keep_comparison=keep_comparison)
     result["latency_ms"] = int((time.perf_counter() - started) * 1000)
     return result

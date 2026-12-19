@@ -15,10 +15,12 @@ const fail = (status: number, error: string) => NextResponse.json({ error }, { s
 
 type AgentPath = "/message" | "/api-comparison" | "/demo-comparison";
 
-async function forward(path: AgentPath, locale: Locale, options: RequestInit = {}) {
+async function forward(path: AgentPath, locale: Locale, options: RequestInit = {}, preference?: string) {
   const t = translator(locale);
   try {
-    const upstream = await fetch(new URL(path, AGENT), {
+    const url = new URL(path, AGENT);
+    if (preference !== undefined) url.searchParams.set("preference", preference);
+    const upstream = await fetch(url, {
       ...options,
       cache: "no-store",
       signal: AbortSignal.timeout(LOCAL && path === "/api-comparison" ? 300_000 : 55_000),
@@ -35,7 +37,8 @@ async function forward(path: AgentPath, locale: Locale, options: RequestInit = {
 }
 
 export function GET(request: NextRequest) {
-  return forward("/demo-comparison", request.nextUrl.searchParams.get("lang") === "en" ? "en" : "es");
+  const locale = request.nextUrl.searchParams.get("lang") === "en" ? "en" : "es";
+  return forward("/demo-comparison", locale, {}, request.nextUrl.searchParams.get("preference") ?? undefined);
 }
 
 export async function POST(request: NextRequest) {

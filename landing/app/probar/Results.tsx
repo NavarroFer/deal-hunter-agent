@@ -1,8 +1,8 @@
 import { daysLabel, numberLocale, translator, type Locale } from "../../lib/i18n";
 import { localizeResult, replyDetails, replyMessage } from "./resultCopy";
 import { Check, Send } from "lucide-react";
-import type { CSSProperties, Ref } from "react";
-import { ars, pts, scoreWeights } from "../../lib/data";
+import type { CSSProperties, ReactNode, Ref } from "react";
+import { ars, pts, scoreWeights, type ScoreWeights } from "../../lib/data";
 import { UnitPrices, type UnitPriceMatrix } from "./UnitPrices";
 
 type Row = {
@@ -11,8 +11,9 @@ type Row = {
   delivery_days: number | null;
   payment: string | null;
   score: number;
-  parts?: { precio: number; plazo: number; pago: number; completitud: number };
+  parts?: ScoreWeights;
   eligible: boolean;
+  iva_included?: boolean | null;
   problems: string[];
 };
 
@@ -27,6 +28,10 @@ export type Ranking = {
   unit_prices?: UnitPriceMatrix;
   delivery_note?: string;
   sendable?: boolean;
+  weights?: ScoreWeights;
+  comparison_id?: string;
+  comparison_revision?: string;
+  sample?: boolean;
 };
 
 export type Intake = {
@@ -37,9 +42,6 @@ export type Intake = {
 };
 
 export type Reply = { text: string; status: string; data?: Ranking; pdf?: string; pdf_name?: string; intake?: Intake };
-
-// The agent and the landing name two of the score's parts differently.
-const PART = { precio: "precio", entrega: "plazo", pago: "pago", datos: "completitud" } as const;
 
 export const money = (n: number, currency: string, locale: Locale) =>
   currency === "ARS" ? ars(Math.round(n), locale) : currency + " " + n.toLocaleString(numberLocale(locale));
@@ -56,19 +58,21 @@ export function Results({
   error,
   outcome,
   respond,
+  rankingOptions,
 }: {
   locale: Locale;
   reply: Reply;
   data: Ranking;
-  busy: "" | "compare" | "answer";
+  busy: "" | "compare" | "answer" | "chat" | "rerank";
   settled: boolean;
   answer: Reply | null;
   error: string;
   outcome: Ref<HTMLDivElement>;
   respond: (word: "confirmo" | "cancelar") => void;
+  rankingOptions?: ReactNode;
 }) {
   const t = translator(locale);
-  const weights = scoreWeights(locale);
+  const weights = scoreWeights(locale, data.weights);
   const decided = reply.status !== "no_winner";
   const best = data.rows[0];
   const orderDetails = answer ? replyDetails(answer, locale) : null;
@@ -94,6 +98,8 @@ export function Results({
         )}
       </div>
 
+      {rankingOptions}
+
       <ol className="slips ranked" aria-label={t("Ranking de proveedores", "Supplier rankings")}>
         {data.rows.map((row, i) => {
           const wins = decided && i === 0 && row.eligible;
@@ -103,7 +109,10 @@ export function Results({
               className={`slip ${wins ? "winner" : row.eligible ? "" : "out"}`}
               style={order(i)}
             >
-              <h3>{row.supplier}</h3>
+              <div className="supplier-heading">
+                <h3>{row.supplier}</h3>
+                {(row.iva_included === false || noVat.has(row.supplier)) && <span className="vat-note">{t("Cotizó sin IVA", "Quoted excluding VAT")}</span>}
+              </div>
               <p className="total">
                 {t("Total", "Total")} <span className="roll"><strong>{money(row.total, data.currency, locale)}</strong></span>
               </p>
@@ -142,7 +151,6 @@ export function Results({
                   </>
                 )}
               </div>
-              {noVat.has(row.supplier) && <span className="stamp">{t("Cotizó sin IVA", "Quoted excluding VAT")}</span>}
             </li>
           );
         })}
@@ -158,10 +166,10 @@ export function Results({
                 <span
                   className="stack"
                   role="img"
-                  aria-label={weights.map((w) => `${w.label}: ${pts(row.parts![PART[w.key]], locale)} de ${w.max}`).join(", ")}
+                  aria-label={weights.map((w) => t(`${w.label}: ${pts(row.parts![w.apiKey], locale)} de ${w.max}`, `${w.label}: ${pts(row.parts![w.apiKey], locale)} out of ${w.max}`)).join(", ")}
                 >
                   {weights.map((w) => (
-                    <i key={w.key} className={w.key} style={{ "--p": `${row.parts![PART[w.key]]}%` } as CSSProperties} />
+                    <i key={w.key} className={w.key} style={{ "--p": `${row.parts![w.apiKey]}%` } as CSSProperties} />
                   ))}
                 </span>
                 <b>{pts(row.score, locale)}</b>

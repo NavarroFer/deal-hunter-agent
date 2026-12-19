@@ -15,8 +15,10 @@ import re
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import deal_hunter
+import quotes
 
 _HERE = Path(__file__).resolve().parent
 _DEMO_RESULT = _HERE / "examples" / "comparacion-demo.json"
@@ -66,12 +68,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if not self._allowed_host():
             return self._json(403, {"error": "Solo acceso local."})
-        if self.path == "/demo-comparison":
+        path = urlsplit(self.path)
+        if path.path == "/demo-comparison":
             try:
-                payload = _DEMO_RESULT.read_bytes()
+                preference = parse_qs(path.query).get("preference", ["null"])[0]
+                weights = quotes.priority_weights(json.loads(preference))
+            except (ValueError, RecursionError):
+                return self._json(400, {"error": "Elegí una prioridad válida."})
+            try:
+                sample = json.loads(_DEMO_RESULT.read_text(encoding="utf-8"))
             except OSError:
                 return self._json(500, {"error": "Falta el resultado de la demo."})
-            return self._send(200, payload, "application/json; charset=utf-8")
+            return self._json(200, deal_hunter.rank_demo(sample, weights))
         if self.path != "/":
             return self._json(404, {"error": "No existe."})
         self._send(200, (_HERE / "web.html").read_bytes(), "text/html; charset=utf-8")
@@ -89,6 +97,19 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= limit:
                 return self._json(413, {"error": "El pedido está vacío o supera el tamaño admitido."})
             body = json.loads(self.rfile.read(length).decode("utf-8"))
+            revision = body.get("comparison_revision")
+            if revision is not None and (not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{32}", revision)):
+                raise ValueError("La comparación no es válida.")
+            preference = body.get("preference")
+            options = ({"weights": quotes.priority_weights(preference) if preference is not None else None,
+                        "keep_comparison": True} if "preference" in body else {})
+            if api_request and body.get("action") == "rerank":
+                comparison_id = body.get("comparison_id")
+                if not isinstance(comparison_id, str) or not re.fullmatch(r"[0-9a-f]{32}", comparison_id):
+                    raise ValueError("Falta la comparación.")
+                return self._json(200, deal_hunter.rerank(
+                    self._sender(), comparison_id, quotes.priority_weights(preference),
+                ))
             text = body["text"]
             if not isinstance(text, str):
                 raise ValueError("Falta el texto.")
@@ -106,10 +127,12 @@ class Handler(BaseHTTPRequestHandler):
             if api_request:
                 result = deal_hunter.run_live(
                     text, sender=self._sender(), attachments=files, comparison_currency=comparison_currency,
+                    **options,
                 )
             else:
                 result = deal_hunter.run(
-                    text, sender=self._sender(), load_attachments=(lambda: files) if files else None
+                    text, sender=self._sender(), load_attachments=(lambda: files) if files else None,
+                    **({"comparison_revision": revision} if revision else {}), **options,
                 )
         except Exception as exc:
             return self._json(500, {"error": f"No pude completar el pedido ({type(exc).__name__})."})

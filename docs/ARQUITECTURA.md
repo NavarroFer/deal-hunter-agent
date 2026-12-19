@@ -78,9 +78,10 @@ Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` m
 
 `POST /message` y `POST /api-comparison` aceptan `Content-Type: application/json`:
 
-- `/message` compara presupuestos en el flujo habitual, sostiene el chat guiado y recibe `confirmo` o `cancelar`. Si todavía no hay ranking, la respuesta puede traer `intake` con el paso actual.
+- `/message` compara presupuestos en el flujo habitual, sostiene el chat guiado y recibe `confirmo` o `cancelar`. Si todavía no hay ranking, la respuesta puede traer `intake` con el paso actual. La web puede indicar `preference` durante la toma de datos; se conserva hasta comparar y el resultado usa la misma revisión que el flujo de carga directa.
 - `/api-comparison` analiza con OpenAI y convierte los PDF con LlamaParse. Devuelve, además, la matriz de precios unitarios.
-- `GET /demo-comparison` entrega el ranking de muestra precargado.
+- `GET /demo-comparison` entrega un ranking calculado sobre los datos de muestra. `preference` acepta un JSON con el nombre del modo o los pesos.
+- `POST /api-comparison` acepta `preference` para elegir `balanced`, `price`, `delivery` o repartir 100 puntos enteros entre `precio`, `plazo`, `pago` y `completitud`. El mismo endpoint reordena una comparación abierta con `action: "rerank"` y su `comparison_id`, sin volver a extraer los archivos. Comparación y orden pendiente comparten la sesión en memoria de 30 minutos. La web confirma únicamente la revisión del ranking que se mostró al usuario.
 
 Cuerpo para las operaciones POST:
 
