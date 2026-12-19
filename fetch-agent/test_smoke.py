@@ -649,6 +649,8 @@ class AgentverseProfileTests(unittest.TestCase):
         self.assertIn("cancelar", readme)
         self.assertIn("supplier quotes", readme)
         self.assertIn("precio 50", readme)
+        self.assertIn("PNG", readme)
+        self.assertNotIn("No leo fotos, PDF escaneados", readme)
         self.assertTrue(profile["readme_path"].endswith("agentverse_readme.md"))
         self.assertTrue(Path(profile["readme_path"]).is_absolute())
 

@@ -1,4 +1,4 @@
-# Estado al 2026-12-12
+# Estado al 2026-12-19
 
 Actualizá este archivo cuando cambie algo de acá.
 
@@ -8,7 +8,7 @@ Actualizá este archivo cuando cambie algo de acá.
 
 - Comparación, puntaje, confirmación y envío por Resend, con tests.
 - Función de feedback (`feedback:` en el chat, o `demo.py`).
-- Web publicada con `/probar` para PDF, Excel, CSV y texto. Un botón descarga `presupuestos-de-ejemplo.zip` (3 CSV y 2 PDF de `docs/`) para probar la carga. El zip es una copia: si cambian esos archivos, hay que rearmarlo.
+- `/probar` acepta PDF, Excel, PNG, CSV y texto. Un botón descarga `presupuestos-de-ejemplo.zip` (3 CSV y 2 PDF de `docs/`) para probar la carga. El zip es una copia: si cambian esos archivos, hay que rearmarlo.
 - Cuando el mail está autorizado, el botón de `/probar` dice «Confirmar y enviar la orden»; si no, «Descargar PDF de la orden», que además lo descarga solo. La tarjeta del proveedor ganador tiene el mismo botón.
 - API del agente publicada en Vercel.
 - La portada abre con el problema animado: el precio unitario más bajo del ejemplo termina siendo el total más caro, por el IVA. El tablero quedó en la sección siguiente.
@@ -26,6 +26,7 @@ Actualizá este archivo cuando cambie algo de acá.
 - Si el presupuesto dice que sus precios son con o sin IVA, lo decide el código leyendo el documento, no el modelo. Antes, con los cinco de ejemplo, ganaba Papelera Sur con su total sin IVA.
 - Login opcional con Google en `/probar`, publicado el 2026-12-14. Se compara igual sin cuenta.
 - Con sesión, cada comparación de la web se guarda en el historial (`/historial`): proveedores y cómo cambian sus condiciones. La demo y el chat de ASI:One no se guardan. Requiere correr el SQL (ver [DESPLIEGUE.md](DESPLIEGUE.md)).
+- El chat de ASI:One lee PDF (también escaneado), Excel `.xls` y `.xlsx`, CSV y PNG. `/probar` acepta los mismos formatos: el `.xlsx` se pasa a texto en el navegador; el PNG y el `.xls` van al agente.
 
 ## Comparación en vivo
 
@@ -37,8 +38,7 @@ Ya está en `main`; falta probarla en la versión publicada.
 ## Qué no funciona todavía
 
 - **Aviso de totales:** en una prueba con dos PDF, ambos salieron con «el total no coincide con la suma de los ítems», aunque al menos uno sumaba bien.
-- **Imágenes y PDF escaneados:** no hay OCR.
-- **Excel viejo (`.xls`):** no se acepta.
+- **Fotos JPG:** no se aceptan. El chat y `/probar` leen PNG.
 
 ## Límites a tener en cuenta
 
@@ -57,6 +57,7 @@ Ya está en `main`; falta probarla en la versión publicada.
   - Cargar las dos variables en Vercel y en el sandbox de Luxor antes de mergear el código.
   - Los límites de envío (`_sent`) también viven en memoria; pueden ir en un segundo paso.
 - [ ] Cargar `NEXT_PUBLIC_AGENT_URL` en Vercel si los botones del encabezado y del cierre tienen que abrir el agente. La banda del final de la portada ya enlaza al perfil de Agentverse.
+- [ ] Republicar el README y la descripción en Agentverse. El sandbox del team no usa mailbox: el texto nuevo de `agentverse_readme.md` no llega solo al perfil público.
 - [ ] Documentar o automatizar el armado del sandbox de Luxor.
 - [ ] Escribir `DESIGN.md` y cerrar la revisión de diseño de la landing (`landing/.impeccable/surfaces/app-page-tsx.md`).
 

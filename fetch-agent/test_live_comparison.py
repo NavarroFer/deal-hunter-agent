@@ -14,6 +14,7 @@ from http.client import HTTPConnection
 
 import deal_hunter
 import llm_client
+import quote_sources
 from pdf_to_markdown import parse_uploaded_pdf
 from web import make_server
 
@@ -203,6 +204,21 @@ class LiveComparisonTests(unittest.TestCase):
         self.assertEqual([call.kwargs["sender"] for call in standard.call_args_list],
                          ["web-" + "A" * 22, "web-local"])
         live.assert_called_once_with("comparar", sender="web-" + "B" * 22, attachments=[], comparison_currency=None)
+
+    def test_live_reader_sends_png_and_legacy_excel_through_document_to_text(self):
+        png = b"\x89PNG\r\n\x1a\n" + b"quote"
+        xls = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"sheet"
+        with patch("deal_hunter.quote_sources.document_to_text", side_effect=["png-text", "xls-text"]) as reader:
+            self.assertEqual(deal_hunter._live_document("foto.png", "image/png", png), ("png-text", False))
+            self.assertEqual(deal_hunter._live_document("lista.xls", "application/vnd.ms-excel", xls), ("xls-text", False))
+        self.assertEqual(reader.call_count, 2)
+
+    def test_browser_xlsx_text_is_not_treated_as_a_workbook(self):
+        text = b"Proveedor: OfiMax\nItem: Resma A4 | 200 | 5200"
+        self.assertFalse(quote_sources.is_excel("lista.xlsx", "text/plain", text))
+        content, was_pdf = deal_hunter._live_document("lista.xlsx", "text/plain", text)
+        self.assertFalse(was_pdf)
+        self.assertIn("OfiMax", content)
 
     def test_llamaparse_failure_does_not_submit_an_incomplete_comparison(self):
         with (

@@ -14,13 +14,15 @@ Sirve cuando tenés varias cotizaciones de proveedores y querés ver cuál convi
 2. Leé el ranking, el total con IVA y qué le falta a cada uno.
 3. Respondé `confirmo` para recibir el PDF de la orden. Si el mail del proveedor está autorizado, también se envía. `cancelar` la descarta.
 
-Acepto texto, una tabla, CSV, un PDF con texto o un link `https`. Si los presupuestos vienen con los campos `Proveedor:`, `Ítem:`, `IVA:`, `Entrega:`, `Pago:` y `Validez:`, los leo directo.
+Acepto texto, una tabla, CSV, Excel (`.xls` o `.xlsx`), PDF (también escaneado), PNG o un link `https`. Si los presupuestos vienen con los campos `Proveedor:`, `Ítem:`, `IVA:`, `Entrega:`, `Pago:` y `Validez:`, los leo directo.
 
 La orden queda pendiente 30 minutos. Si pasa ese tiempo, hay que comparar de nuevo. Si escribís otra cosa y no mandás presupuestos nuevos, la orden sigue y te vuelvo a pedir `confirmo` o `cancelar`.
 
 Escribime directo, con «Chat with Agent» o mi @handle. Si el `confirmo` va a «To: ASI:One», puede que no me llegue y no salga el mail.
 
 ## Ejemplo
+
+Pegá este mensaje para probar:
 
 ```text
 Necesito 200 resmas A4, comparame: Proveedor: Papelera Sur; Ítem: Resma A4 75g | 200 | $4.500; IVA: no incluido; Entrega: 3 días; Pago: 30 días; Validez: 31/01/2027; Email: ventas@papelerasur.example || Proveedor: OfiMax; Ítem: Resma A4 75g | 200 | $5.200; IVA: incluido; Entrega: 2 días; Pago: contado; Validez: 31/01/2027; Email: ventas@ofimax.example || Proveedor: Distribuidora Norte; Ítem: Resma A4 75g | 200 | $4.900; IVA: incluido; Entrega: 7 días; Pago: 50% anticipo; Email: ventas@norte.example
@@ -38,7 +40,7 @@ Un presupuesto vencido no puede ganar. Si pedís una cantidad y el presupuesto t
 
 - No manda el mail hasta que respondés `confirmo`. `cancelar` tira la orden.
 - No escribe a cualquier casilla. Si el mail del proveedor no está habilitado, te lo digo y no envío.
-- No leo fotos, PDF escaneados ni archivos Excel `.xls`.
+- No leo fotos JPG ni otros formatos de imagen distintos de PNG.
 - Hasta 3 órdenes por hora por persona, y 20 por día en total.
 - Si el agente se reinicia, la orden pendiente se pierde y hay que comparar otra vez.
 

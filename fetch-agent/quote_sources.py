@@ -42,6 +42,23 @@ def is_pdf(name: str, mime_type: str, data: bytes) -> bool:
     return name.lower().endswith(".pdf") or mime == "application/pdf" or b"%PDF-" in data[:1024]
 
 
+def is_png(name: str, mime_type: str, data: bytes) -> bool:
+    mime = (mime_type or "").partition(";")[0].strip().lower()
+    return name.lower().endswith(".png") or mime == "image/png" or data.startswith(_PNG_SIGNATURE)
+
+
+def is_excel(name: str, mime_type: str, data: bytes) -> bool:
+    """True for a binary .xls/.xlsx. Converted browser text keeps the .xlsx name."""
+    name_lower = name.lower()
+    mime = (mime_type or "").partition(";")[0].strip().lower()
+    if name_lower.endswith(".csv"):
+        return False
+    if name_lower.endswith(".xls") or data.startswith(_XLS_SIGNATURE):
+        return True
+    xlsx_mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return (name_lower.endswith(".xlsx") or mime == xlsx_mime) and data.startswith(b"PK")
+
+
 def to_text(data: bytes, mime_type: str, *, max_chars: int | None = MAX_CHARS) -> str:
     mime = (mime_type or "").split(";")[0].strip().lower()
     if mime == "application/pdf" or data.startswith(b"%PDF"):
