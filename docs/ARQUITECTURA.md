@@ -11,7 +11,7 @@ Navegador ──> landing/ (Next.js, Vercel)
               fetch-agent/api/index.py (Vercel, Python) ──┐
                                                           │
 ASI:One ──> fetch-agent/agent.py (uAgents, sandbox Luxor) ┼──> deal_hunter.py
-                                                          │       ├─ quote_sources.py  (PDF, links)
+                                                          │       ├─ quote_sources.py  (PDF, Excel, PNG, links)
 fetch-agent/web.py (solo local) ──────────────────────────┘       ├─ quotes.py         (lectura y puntaje)
                                                                   ├─ llm_client.py     (modelo, opcional)
                                                                   └─ purchase_order.py (orden y Resend)
@@ -36,7 +36,7 @@ Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` m
 | --- | --- |
 | `deal_hunter.py` | Orquesta los dos turnos: comparar, después confirmar o cancelar |
 | `quotes.py` | Lee presupuestos, normaliza moneda e IVA, puntúa. No usa la red |
-| `quote_sources.py` | Convierte adjuntos y links `https` a texto |
+| `quote_sources.py` | Convierte adjuntos (PDF, Excel, PNG, CSV, texto) y links `https` a texto. Los PNG y los PDF escaneados usan OCR |
 | `purchase_order.py` | Mail y PDF de la orden (misma estética que la landing), destinatarios permitidos, límites y envío por Resend |
 | `llm_client.py` | Cliente de Nebius Token Factory u OpenAI |
 | `agent.py` | Agente uAgents: chat de ASI:One, ACK, tope de 15 s. Cada respuesta abre con el nombre público. Al confirmar, adjunta el PDF de la orden. Al conectar el mailbox publica nombre, @handle, descripción y README. Al terminar cada pedido loguea `Request finished status=...` y, si el envío falla, `http=` o `error=` |
@@ -50,7 +50,7 @@ Las tres puertas de entrada reutilizan la lógica de `deal_hunter.py`. `run()` m
 
 ## Recorrido de una compra
 
-1. **Entrada.** Texto, tabla markdown, adjuntos (texto, CSV, PDF) o links `https`. Si hay más de un archivo o link, se leen a la vez.
+1. **Entrada.** Texto, tabla markdown, adjuntos (texto, CSV, Excel, PDF, PNG) o links `https`. Si hay más de un archivo o link, se leen a la vez.
 2. **Separar.** `quotes.split_message` divide el mensaje en «qué necesito» y un bloque por presupuesto.
 3. **Leer.** Si todos los bloques tienen campos `Proveedor: …` completos, se leen con reglas locales. Si no, y hay modelo configurado, el modelo extrae un JSON. Si queda menos de un segundo de plazo, no se llama al modelo. El modelo solo extrae: las cuentas y el ranking son código. Los montos se piden tal como figuran y el código los contrasta con el presupuesto: corrige un separador de miles leído como decimal, descarta un total que el modelo haya calculado y avisa si un monto no aparece. Un email que devuelva el modelo vale solo si aparece en el texto del usuario.
 4. **Normalizar.** Una moneda (la cotización que diga el mensaje, o `open.er-api.com`) y con IVA (21% si el presupuesto no da la tasa). Si el documento dice que sus precios son con o sin IVA, eso pisa lo que haya respondido el modelo (`quotes.stated_iva`). Un total con IVA junto a precios sin IVA (o al revés) se reemplaza por la suma de los ítems. La tasa de referencia se reutiliza 10 minutos. Si falta más de una, se piden juntas.
@@ -96,7 +96,7 @@ Cuerpo para las operaciones POST:
 
 - Hasta cinco archivos. El proxy de la landing acepta hasta 4 MB de cuerpo.
 - La landing llama a `POST /api/agent` (`landing/app/api/agent/route.ts`), que elige la ruta del agente y guarda la cookie `dh_session`. El agente usa esa cookie para saber qué orden pendiente es de quién.
-- El Excel se convierte a texto en el navegador (`landing/app/probar/files.ts`). El agente no lee `.xlsx`.
+- En `/probar`, el `.xlsx` se convierte a texto en el navegador (`landing/app/probar/files.ts`). El PDF, el PNG y el `.xls` van tal cual. El chat de ASI:One lee `.xlsx` en el servidor.
 
 ## Frontend
 

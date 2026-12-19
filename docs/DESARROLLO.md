@@ -98,7 +98,7 @@ Los valores van en `.env` (ignorado por git). Las del agente se leen en `fetch-a
 | `NEBIUS_API_KEY`, `NEBIUS_MODEL_ID` | Modelo para leer texto libre |
 | `NEBIUS_BASE_URL`, `NEBIUS_MODEL` | Otra URL; `NEBIUS_MODEL` es un alias viejo |
 | `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | Alternativa a Nebius en el flujo habitual. **Comparar presupuestos** en `/probar` usa OpenAI directamente |
-| `LLAMA_CLOUD_API_KEY` | Conversión de PDF a Markdown en el análisis en vivo |
+| `LLAMA_CLOUD_API_KEY` | Conversión de PDF a Markdown y OCR de PNG o PDF escaneados |
 | `LLM_TIMEOUT_SECONDS` | Tope de la llamada al modelo (12) |
 | `MS_PROJECT_ID`, `MS_INGEST_KEY` | Telemetría de Merry Shipmas |
 | `MS_USERS_ENDPOINT`, `MS_TELEMETRY_DEBUG` | Ajustes de la telemetría |

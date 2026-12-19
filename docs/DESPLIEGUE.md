@@ -102,7 +102,7 @@ luxor sandbox exec --session "$LUXOR_SESSION_ID" --timeout 1m -c 'cat /home/tenk
 
 Cada cotización se adjunta como un archivo. El agente admite de dos a cinco por comparación: PDF, XLS, XLSX, CSV y PNG. Lee las páginas y las hojas dentro de un límite de 10 MB por archivo y 80.000 caracteres de texto en total. El texto extraído se interpreta con `OPENAI_API_KEY`. Los PNG y los PDF escaneados usan OCR con `LLAMA_CLOUD_API_KEY`.
 
-Las listas con precios unitarios y sin cantidades se comparan por artículo con IVA. Para preparar una orden se necesitan cotizaciones con cantidades. Revisá la prueba desde otra cuenta de ASI:One antes de anunciar los formatos en el perfil público.
+Las listas con precios unitarios y sin cantidades se comparan por artículo con IVA. Para preparar una orden se necesitan cotizaciones con cantidades. El perfil público anuncia PDF, Excel, CSV y PNG. Si el sandbox no usa mailbox, hay que pegar a mano el README de `fetch-agent/agentverse_readme.md` en Agentverse.
 
 ## Volver atrás
 

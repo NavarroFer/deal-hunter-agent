@@ -6,8 +6,8 @@ export function PrivacyPage({ locale }: { locale: Locale }) {
   const t = translator(locale);
   const sections = [
     [t("Los presupuestos", "Supplier quotes"),
-      t("Lo que subís o escribís se envía al agente para compararlo. Para leerlo usamos OpenAI o Nebius (modelos de lenguaje) y LlamaParse (PDF). La cotización de monedas se consulta a ExchangeRate-API.",
-        "What you upload or type is sent to the agent to be compared. To read it we use OpenAI or Nebius (language models) and LlamaParse (PDFs). Exchange rates come from ExchangeRate-API."),
+      t("Lo que subís o escribís se envía al agente para compararlo. Para leerlo usamos OpenAI o Nebius (modelos de lenguaje) y LlamaParse (PDF e imágenes PNG). La cotización de monedas se consulta a ExchangeRate-API.",
+        "What you upload or type is sent to the agent to be compared. To read it we use OpenAI or Nebius (language models) and LlamaParse (PDFs and PNG images). Exchange rates come from ExchangeRate-API."),
       t("Si comparás sin cuenta, no guardamos tus presupuestos. La orden pendiente queda en memoria hasta 30 minutos. Los servicios que nombramos tratan lo que reciben según sus propias políticas.",
         "If you compare without an account, we do not store your quotes. A pending order stays in memory for up to 30 minutes. The services named here handle what they receive under their own policies.")],
     [t("Tu historial", "Your history"),
@@ -29,8 +29,8 @@ export function PrivacyPage({ locale }: { locale: Locale }) {
       <SiteHeader locale={locale} page="privacy" />
       <main className="legal">
         <h1>{t("Privacidad", "Privacy")}</h1>
-        <p>{t("Qué pasa con tus datos cuando usás Deal Hunter. Última actualización: 14 de diciembre de 2026.",
-          "What happens to your data when you use Deal Hunter. Last updated: December 14, 2026.")}</p>
+        <p>{t("Qué pasa con tus datos cuando usás Deal Hunter. Última actualización: 19 de diciembre de 2026.",
+          "What happens to your data when you use Deal Hunter. Last updated: December 19, 2026.")}</p>
         {sections.map(([title, ...paragraphs]) => (
           <section key={title}>
             <h2>{title}</h2>

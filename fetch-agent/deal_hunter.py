@@ -365,6 +365,8 @@ def _live_document(name: str, mime: str, data: bytes) -> tuple[str, bool]:
     try:
         if quote_sources.is_pdf(name, mime, data):
             return parse_uploaded_pdf(name, data), True
+        if quote_sources.is_png(name, mime, data) or quote_sources.is_excel(name, mime, data):
+            return quote_sources.document_to_text(name, mime, data), False
         return quote_sources.to_text(data, mime, max_chars=None).lstrip("\ufeff"), False
     except ValueError as exc:
         raise ValueError(f"{name}: {exc}") from exc

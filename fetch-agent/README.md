@@ -42,7 +42,7 @@ El comando carga los PDF en LlamaParse y guarda una copia Markdown con las tabla
 
 ## How it works
 
-1. **Input:** pasted text, a markdown table, text/CSV/PDF attachments or `https` links.
+1. **Input:** pasted text, a markdown table, text/CSV/Excel/PDF/PNG attachments or `https` links.
 2. **Reading:** quotes written as `Proveedor: ...` fields are parsed by local rules. Free text goes to the model (Nebius or OpenAI); it only extracts, and an email counts only if it appears in your text.
 3. **Normalizing:** one currency (rate from your message, such as `dólar: 1450`, or open.er-api.com) with VAT included (21% when the quote gives no rate).
 4. **Score:** price 50, delivery 25, payment terms 15, completeness 10. Expired or short-quantity quotes cannot win.

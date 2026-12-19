@@ -3,6 +3,7 @@ import { Check, FileSpreadsheet, FileText, Plus } from "lucide-react";
 import type { CSSProperties } from "react";
 import { agentUrl, ars, pts, quantity, quotes, repoUrl, scoreWeights } from "../../lib/data";
 import { Actions } from "./client";
+import { ExamplePrompt } from "./ExamplePrompt";
 
 const [ofimax, papelera, norte] = quotes;
 
@@ -14,7 +15,7 @@ export function HowItWorks({ locale }: { locale: Locale }) {
       <ol className="flow">
         <li className="card step-paste">
           <h3>{t("Mandás los presupuestos", "Upload your supplier quotes")}</h3>
-          <p>{t("Subís lo que te pasaron los proveedores: PDF o Excel. Entre 2 y 5, para una misma compra.", "Upload two to five supplier quotes for the same purchase. PDF and Excel are supported.")}</p>
+          <p>{t("Subís lo que te pasaron los proveedores: PDF, Excel o PNG. Entre 2 y 5, para una misma compra.", "Upload two to five supplier quotes for the same purchase. PDF, Excel and PNG are supported.")}</p>
           <ul className="frag sent-files">
             <li><FileText aria-hidden="true" /> presupuesto-papelera-sur.pdf</li>
             <li><FileSpreadsheet aria-hidden="true" /> lista-ofimax.xlsx</li>
@@ -176,6 +177,7 @@ export function AgentBand({ locale }: { locale: Locale }) {
         <p>
           {t("Deal Hunter está publicado en Agentverse, de Fetch.ai, y habla el Chat Protocol: desde ASI:One le\n          escribís en castellano, le pasás los presupuestos y los compara. Para mandar la orden, respondé\n          «confirmo» en el chat del agente.", "Find Deal Hunter on Fetch.ai’s Agentverse. In the ASI:One chat, send your quotes in Spanish and reply “confirmo” when you’re ready to send the order.")}
         </p>
+        <ExamplePrompt locale={locale} tone="band" />
       </div>
       <div className="actions">
         <a className="btn light" href={agentUrl} target="_blank" rel="noreferrer">{t("El agente", "Open the agent")}</a>

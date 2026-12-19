@@ -1,15 +1,21 @@
 import { translator, type Locale } from "../../lib/i18n";
 
-// Turns what suppliers send into the attachments the agent reads. The agent takes
-// text, CSV and PDF, so Excel is converted to text here, in the browser.
+// Turns what suppliers send into the attachments the agent reads. .xlsx is converted
+// to text here, in the browser. PDF, PNG, .xls, CSV and text go as the original file.
 
 export type Attachment = { name: string; mime: string; data: string };
 
 export const MAX_FILES = 5;
 export const MAX_DATA = 3_800_000; // base64 characters; the proxy takes 4 MB
-export const accept = ".pdf,.xlsx,.csv,.txt,.md";
+export const accept = ".pdf,.xlsx,.xls,.csv,.txt,.md,.png";
 
-const MIME_TYPES: Record<string, string> = { pdf: "application/pdf", csv: "text/csv", md: "text/markdown" };
+const MIME_TYPES: Record<string, string> = {
+  pdf: "application/pdf",
+  csv: "text/csv",
+  md: "text/markdown",
+  png: "image/png",
+  xls: "application/vnd.ms-excel",
+};
 
 export const extension = (name: string) => name.split(".").pop()!.toLowerCase();
 
@@ -18,8 +24,7 @@ export function rejection(file: File, locale: Locale): string {
   const t = translator(locale);
   const ext = extension(file.name);
   if (accept.split(",").includes(`.${ext}`)) return "";
-  if (ext === "xls") return t(`${file.name} es un Excel viejo. Guardalo como .xlsx y volvé a subirlo.`, `${file.name} uses an older Excel format. Save it as .xlsx and upload it again.`);
-  return t(`${file.name}: por ahora leo PDF, Excel (.xlsx), CSV, Markdown o texto.`, `${file.name}: supported formats are PDF, Excel (.xlsx), CSV, Markdown and text.`);
+  return t(`${file.name}: por ahora leo PDF, Excel, PNG, CSV, Markdown o texto.`, `${file.name}: supported formats are PDF, Excel, PNG, CSV, Markdown and text.`);
 }
 
 const LABEL = /:$|^(proveedor|[ií]tem|producto|cantidad|precio unitario|precio|total|moneda|iva|entrega|plazo|pago|forma de pago|condiciones de pago|validez|v[aá]lido hasta|e?-?mail)$/i;

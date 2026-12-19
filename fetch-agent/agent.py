@@ -56,9 +56,8 @@ _PLACEHOLDER_SEEDS = {
 DEFAULT_AGENT_NAME = "deal-hunter"
 DEFAULT_AGENT_HANDLE = "deal-hunter"
 AGENT_DESCRIPTION = (
-    "Comparás de 2 a 5 presupuestos de proveedores. Los dejo en la misma moneda y con IVA, "
-    "elijo uno y, cuando respondés confirmo, te dejo la orden de compra en PDF. "
-    "Si el mail está autorizado, también la envío."
+    "Comparás de 2 a 5 presupuestos en PDF, Excel, CSV o PNG. Los dejo en la misma moneda "
+    "y con IVA, elijo uno y, cuando respondés confirmo, te dejo la orden de compra en PDF."
 )
 _README_PATH = Path(__file__).with_name("agentverse_readme.md")
 _HANDLE_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$")
