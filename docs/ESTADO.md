@@ -13,11 +13,12 @@ Actualizá este archivo cuando cambie algo de acá.
 - API del agente publicada en Vercel.
 - La portada abre con el problema animado: el precio unitario más bajo del ejemplo termina siendo el total más caro, por el IVA. El tablero quedó en la sección siguiente.
 - `/probar` usa el mismo diseño que la portada: una tarjeta por proveedor, sello si cotizó sin IVA, barras de puntaje y animaciones.
-- La portada termina con una banda que enlaza al agente en Agentverse y al código.
+- La portada termina con una banda que enlaza al chat de ASI:One (`@deal-hunter-mdp`) y al código. El botón secundario del encabezado y del cierre también abre ASI:One.
 - Presupuestos en texto libre y PDF en la versión publicada, leídos con OpenAI (`gpt-4o-mini`). Probado con texto y con dos PDF inventados.
 - Deploy automático a Luxor al mergear a `main`. Desde el 2026-12-12 a las 16:27 UTC la variable `LUXOR_SESSION_ID` apunta a `deal-hunter-mdp`. El sandbox anterior, `deal-hunter-agent`, quedó en pausa hasta el 2026-12-19. La comparación llega al agente de chat. Un «confirmo» dirigido a ASI:One, y no al agente, no llega: ver límites.
 - El chat deja en el log cómo terminó cada pedido: `Request finished status=sent` (o `send_failed`, `nothing_pending`, etc.). Si el envío falla, agrega `http=403` o `error=TimeoutError`. No escribe direcciones, claves, el remitente ni el cuerpo de Resend.
 - El perfil de Agentverse sale del código: nombre **deal-hunter**, @**deal-hunter**, descripción y README de usuarios (`fetch-agent/agentverse_readme.md`). Se publican al hacer Connect → Mailbox en el inspector. Si el mailbox ya estaba conectado, hay que conectarlo de nuevo para que Agentverse reciba el texto nuevo. Un `AGENT_NAME` viejo (`Deal Hunter` o `shipmas-specialist`) no pisa ese nombre. Cada respuesta del chat de ASI:One abre con `### deal-hunter`.
+- El listing del team `@deal-hunter-mdp` tiene 10 keywords en inglés en Insights: compare quotes, compare supplier quotes, deal hunter, excel quotes, pdf quotes, price comparison, procurement, purchase order, quote comparison, supplier quotes.
 - El mail de la orden y el PDF adjunto usan la estética de la landing: fondo gris, encabezado naranja, tarjeta blanca y el total sobre durazno.
 - Al confirmar, el agente entrega el PDF de la orden en el chat y en la respuesta de la API. El mail sigue saliendo solo a destinatarios autorizados. Si no lo están, igual queda el PDF y la orden se cierra.
 - Si ya hay una orden pendiente y el mensaje no trae presupuestos nuevos, el agente repite el ganador y vuelve a pedir «confirmo» o «cancelar». La orden no se borra.
@@ -56,7 +57,7 @@ Ya está en `main`; falta probarla en la versión publicada.
   - Propuesta, a confirmar: una tabla con remitente, orden y vencimiento a los 30 minutos, con RLS activado y sin políticas. El cambio va en `fetch-agent/deal_hunter.py` (`_pending`), y sin las variables tiene que seguir funcionando en memoria.
   - Cargar las dos variables en Vercel y en el sandbox de Luxor antes de mergear el código.
   - Los límites de envío (`_sent`) también viven en memoria; pueden ir en un segundo paso.
-- [ ] Cargar `NEXT_PUBLIC_AGENT_URL` en Vercel si los botones del encabezado y del cierre tienen que abrir el agente. La banda del final de la portada ya enlaza al perfil de Agentverse.
+- [x] Los botones de la portada abren el chat de ASI:One de `@deal-hunter-mdp` aunque no esté cargada `NEXT_PUBLIC_AGENT_URL`.
 - [ ] Documentar o automatizar el armado del sandbox de Luxor.
 - [ ] Escribir `DESIGN.md` y cerrar la revisión de diseño de la landing (`landing/.impeccable/surfaces/app-page-tsx.md`).
 

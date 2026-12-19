@@ -38,7 +38,7 @@ Confirmed in `fetch-agent/` code:
 - Recipients are restricted to an allowlist or a test inbox set by whoever runs the agent. The public agent does not email arbitrary suppliers.
 - Limit of 3 sends per user per hour and 20 per day.
 
-The agent's public Agentverse profile is `agentProfileUrl` in `lib/data.ts`.
+The agent's public ASI:One chat is `agentUrl` in `lib/data.ts` (default `https://asi1.ai/ai/deal-hunter-mdp`). The Agentverse profile remains `agentProfileUrl`.
 
 ## Brand Commitments
 

@@ -4,7 +4,7 @@ import { sitePaths, translator, type Locale } from "../../lib/i18n";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { agentUrl, repoUrl } from "../../lib/data";
+import { agentUrl } from "../../lib/data";
 
 export function Actions({ locale }: { locale: Locale }) {
   const t = translator(locale);
@@ -13,8 +13,8 @@ export function Actions({ locale }: { locale: Locale }) {
       <Link className="btn primary go" href={sitePaths(locale).try}>
         {t("Comparar mis presupuestos", "Compare my quotes")} <ArrowRight aria-hidden="true" />
       </Link>
-      <a className="btn secondary" href={agentUrl || repoUrl} target="_blank" rel="noreferrer">
-        {agentUrl ? t("Abrirlo en ASI:One", "Open in ASI:One") : t("Ver el código", "View source code")}
+      <a className="btn secondary" href={agentUrl} target="_blank" rel="noreferrer">
+        {t("Abrirlo en ASI:One", "Open in ASI:One")}
       </a>
     </div>
   );

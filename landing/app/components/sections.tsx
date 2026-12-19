@@ -1,7 +1,7 @@
 import { sitePaths, translator, type Locale } from "../../lib/i18n";
 import { Check, FileSpreadsheet, FileText, Plus } from "lucide-react";
 import type { CSSProperties } from "react";
-import { agentProfileUrl, agentUrl, ars, pts, quantity, quotes, repoUrl, scoreWeights } from "../../lib/data";
+import { agentUrl, ars, pts, quantity, quotes, repoUrl, scoreWeights } from "../../lib/data";
 import { Actions } from "./client";
 
 const [ofimax, papelera, norte] = quotes;
@@ -178,7 +178,7 @@ export function AgentBand({ locale }: { locale: Locale }) {
         </p>
       </div>
       <div className="actions">
-        <a className="btn light" href={agentUrl || agentProfileUrl} target="_blank" rel="noreferrer">{t("El agente", "Open the agent")}</a>
+        <a className="btn light" href={agentUrl} target="_blank" rel="noreferrer">{t("El agente", "Open the agent")}</a>
         <a className="btn outline" href={repoUrl} target="_blank" rel="noreferrer">{t("El código", "View source code")}</a>
       </div>
     </section>

@@ -48,6 +48,7 @@ export const pts = (n: number, locale: Locale = "es") =>
   n.toLocaleString(numberLocale(locale), { minimumFractionDigits: 1 });
 
 export const repoUrl = "https://github.com/NavarroFer/deal-hunter-agent";
-export const agentUrl = process.env.NEXT_PUBLIC_AGENT_URL ?? "";
+export const agentUrl =
+  process.env.NEXT_PUBLIC_AGENT_URL || "https://asi1.ai/ai/deal-hunter-mdp";
 export const agentProfileUrl =
   "https://agentverse.ai/agents/details/agent1qduwkeg4zpedpqne5wjppl25cuh7sxlp6uy7k7k3jwvwxgq2pp9kczafyrs/profile";
