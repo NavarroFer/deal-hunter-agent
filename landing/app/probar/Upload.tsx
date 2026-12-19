@@ -34,7 +34,7 @@ export function Upload({
         />
         <FileUp aria-hidden="true" />
         <p><strong>{t("Arrastrá acá lo que te mandaron los proveedores", "Drag supplier quotes here")}</strong></p>
-        <p className="hint">{t(`Subí de 2 a ${MAX_FILES} archivos: PDF, Excel, CSV, Markdown o texto.`, `Upload 2 to ${MAX_FILES} files in PDF, Excel, CSV, Markdown or plain text.`)}</p>
+        <p className="hint">{t(`Subí de 2 a ${MAX_FILES} archivos: PDF, Excel, PNG, CSV, Markdown o texto.`, `Upload 2 to ${MAX_FILES} files in PDF, Excel, PNG, CSV, Markdown or plain text.`)}</p>
         <label htmlFor="files" className="btn secondary small">{t("Elegir archivos", "Choose files")}</label>
       </div>
 
@@ -48,7 +48,7 @@ export function Upload({
       {files.length > 0 && (
         <ul className="files">
           {files.map((file, i) => {
-            const Icon = ["xlsx", "csv"].includes(extension(file.name)) ? FileSpreadsheet : FileText;
+            const Icon = ["xlsx", "xls", "csv"].includes(extension(file.name)) ? FileSpreadsheet : FileText;
             return (
               <li key={`${file.name}-${i}`}>
                 <Icon aria-hidden="true" />
