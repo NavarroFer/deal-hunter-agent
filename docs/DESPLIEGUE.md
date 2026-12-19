@@ -92,11 +92,12 @@ luxor sandbox exec --session "$LUXOR_SESSION_ID" --timeout 1m -c 'cat /home/tenk
 
 ## Verificar después de publicar
 
-1. En `/probar`, **Ver demo con 5 presupuestos** muestra el ranking precargado (ganador esperado: OfiMax). Para probar el análisis en vivo, adjuntá dos cotizaciones de `docs/` y tocá **Comparar presupuestos**.
+1. En `/probar`, el chat pregunta qué querés comprar. **Armame tres de prueba** tiene que mostrar a OfiMax y avisar que son presupuestos inventados. **Ya tengo los archivos** → **Ver demo con 5 presupuestos** muestra el ranking precargado (ganador esperado: OfiMax). Para probar el análisis en vivo, adjuntá dos cotizaciones de `docs/` y tocá **Comparar presupuestos**. No confirmes una orden contra el agente publicado.
 2. La Action «Deploy del agente a Luxor» terminó en verde.
 3. El agente responde en ASI:One en menos de 15 segundos. La confirmación hay que mandarla al agente («Chat with Agent» o el @handle). «To: ASI:One» puede contestar sin llamarlo, y en ese caso no sale el mail.
 4. En un chat directo con el agente, adjuntá `presupuesto-insumos-atlantico.pdf` y `presupuesto-distribuidora-norte.csv` de `docs/`. Confirmá que ambos aparezcan en el ranking. Repetí la prueba con una planilla XLS y una cotización PNG de prueba. Si el agente sigue leyendo, escribí `estado`. Respondé `cancelar` si queda una orden pendiente.
 5. Para investigar un error de descarga, mirá `journalctl -u deal-hunter-team -n 100 --no-pager` en `deal-hunter-mdp`. La descarga de adjuntos registra el código HTTP cuando Agentverse lo devuelve.
+6. Si cambió `fetch-agent/agentverse_readme.md`, reconectá el mailbox en el inspector de Luxor para que Agentverse publique el README nuevo. Si el sandbox no usa mailbox, pegalo a mano.
 
 ### Adjuntos en ASI:One
 

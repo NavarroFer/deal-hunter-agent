@@ -10,7 +10,7 @@ Sirve cuando tenés varias cotizaciones de proveedores y querés ver cuál convi
 
 ## Cómo usarlo
 
-1. Decime qué necesitás y pegá o adjuntá de 2 a 5 presupuestos.
+1. Decime qué necesitás y pegá o adjuntá de 2 a 5 presupuestos. Si todavía no los tenés juntos, escribime «hola»: te pregunto de a uno. Si no tenés presupuestos, pedime tres de prueba. Comparo cuando tenga al menos 2.
 2. Leé el ranking, el total con IVA y qué le falta a cada uno.
 3. Respondé `confirmo` para recibir el PDF de la orden. Si el mail del proveedor está autorizado, también se envía. `cancelar` la descarta.
 

@@ -29,7 +29,14 @@ export type Ranking = {
   sendable?: boolean;
 };
 
-export type Reply = { text: string; status: string; data?: Ranking; pdf?: string; pdf_name?: string };
+export type Intake = {
+  step: "need" | "source" | "quote" | "more";
+  need: string;
+  collected: number;
+  suppliers: string[];
+};
+
+export type Reply = { text: string; status: string; data?: Ranking; pdf?: string; pdf_name?: string; intake?: Intake };
 
 // The agent and the landing name two of the score's parts differently.
 const PART = { precio: "precio", entrega: "plazo", pago: "pago", datos: "completitud" } as const;
