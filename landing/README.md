@@ -46,7 +46,7 @@ Las dos operaciones POST reciben este formato:
 ## Vercel
 
 - **Root Directory:** `landing`
-- **`NEXT_PUBLIC_AGENT_URL`** (opcional): perfil del agente en ASI:One. Con la variable, el botón secundario dice «Abrirlo en ASI:One»; sin ella, «Ver el código». Requiere volver a compilar.
+- **`NEXT_PUBLIC_AGENT_URL`** (opcional): perfil del agente en ASI:One. Si no está, los botones abren `https://asi1.ai/ai/deal-hunter-mdp`. Requiere volver a compilar.
 
 ## Antes de publicar en serio
 

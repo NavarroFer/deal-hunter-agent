@@ -17,7 +17,7 @@ Datos verificados el 2026-12-12.
 
 Los dos proyectos se publican desde GitHub.
 
-- **Web:** Root Directory `landing`, framework Next.js. No necesita variables para funcionar.
+- **Web:** Root Directory `landing`, framework Next.js. No necesita variables para funcionar. Los botones de ASI:One usan `https://asi1.ai/ai/deal-hunter-mdp` salvo que cargues `NEXT_PUBLIC_AGENT_URL`.
 - **Login con Google (opcional):** `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` en el proyecto de la web. Sin las dos, el botón no aparece. Cargalas **después** de habilitar Google en Supabase (si no, el botón lleva a un error) y volvé a publicar: se leen al compilar.
   1. En Google Cloud, un cliente OAuth web con `https://<proyecto>.supabase.co/auth/v1/callback` como URI de redirección, y la app publicada «En producción» (en «Testing» solo entran los usuarios de prueba). Para publicarla, en la marca van la página principal `https://deal-hunter-agent.vercel.app`, la privacidad `https://deal-hunter-agent.vercel.app/privacidad` y el dominio `deal-hunter-agent.vercel.app`; sin logo, que pide verificación.
   2. En Supabase, Authentication: habilitar el proveedor Google con ese Client ID y secreto, y en URL Configuration agregar `https://deal-hunter-agent.vercel.app/probar`, `https://deal-hunter-agent.vercel.app/en/probar`, `http://localhost:3000/probar` y `http://localhost:3000/en/probar`.
@@ -78,7 +78,7 @@ No hay otra variable de destino que cambiar ni un proyecto viejo que apagar.
 
 ## Agente en el team de Agentverse
 
-Desde el 2026-12-14 el agente está registrado en el team `deal-hunter-mdp` como [@deal-hunter-mdp](https://asi1.ai/ai/agent1qduwkeg4zpedpqne5wjppl25cuh7sxlp6uy7k7k3jwvwxgq2pp9kczafyrs), dirección `agent1qduwkeg4zpedpqne5wjppl25cuh7sxlp6uy7k7k3jwvwxgq2pp9kczafyrs`, y corre en el sandbox `deal-hunter-mdp` sin mailbox (usa `AGENT_ENDPOINT`). El agente personal `@deal-hunter` (`agent1qvm…`) es el anterior.
+Desde el 2026-12-14 el agente está registrado en el team `deal-hunter-mdp` como [@deal-hunter-mdp](https://asi1.ai/ai/deal-hunter-mdp), dirección `agent1qduwkeg4zpedpqne5wjppl25cuh7sxlp6uy7k7k3jwvwxgq2pp9kczafyrs`, y corre en el sandbox `deal-hunter-mdp` sin mailbox (usa `AGENT_ENDPOINT`). El agente personal `@deal-hunter` (`agent1qvm…`) es el anterior. Las keywords de Insights van en inglés: Agentverse y ASI:One buscan en ese idioma.
 
 ## Cuántas personas usaron el agente
 
