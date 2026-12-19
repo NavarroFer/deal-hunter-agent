@@ -5,15 +5,18 @@ from threading import Thread
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+from urllib.error import HTTPError
+from urllib.parse import urlencode
 from urllib.request import urlopen
 
 import deal_hunter
+import quotes
 from pdf_to_markdown import parse_pdf
 from web import make_server
 
 
 class DemoComparisonTests(unittest.TestCase):
-    def test_demo_serves_frozen_ranking_without_running_comparison(self):
+    def test_demo_ranks_sample_quotes_without_reading_documents(self):
         with make_server(0) as server, patch("deal_hunter.run") as run:
             worker = Thread(target=server.serve_forever, daemon=True)
             worker.start()
@@ -22,6 +25,11 @@ class DemoComparisonTests(unittest.TestCase):
                 with urlopen(url, timeout=3) as response:
                     self.assertEqual(response.status, 200)
                     result = json.load(response)
+                with urlopen(url + "?" + urlencode({"preference": '"price"'}), timeout=3) as response:
+                    cheaper = json.load(response)["data"]
+                with self.assertRaises(HTTPError) as invalid:
+                    urlopen(url + "?" + urlencode({"preference": '{"precio": 200}'}), timeout=3)
+                self.assertEqual(invalid.exception.code, 400)
             finally:
                 server.shutdown()
                 worker.join(timeout=3)
@@ -29,6 +37,10 @@ class DemoComparisonTests(unittest.TestCase):
         self.assertEqual(result["status"], "demo")
         data = result["data"]
         self.assertEqual(data["winner"], "OfiMax")
+        self.assertEqual(cheaper["winner"], "Distribuidora Norte")
+        self.assertEqual(data["rows"][0]["total"] - cheaper["rows"][0]["total"], 83330)
+        self.assertEqual(cheaper["rows"][0]["score"], 100)
+        self.assertEqual(cheaper["unit_prices"], data["unit_prices"])
         self.assertEqual(len(data["rows"]), 5)
         suppliers = data["unit_prices"]["suppliers"]
         items = data["unit_prices"]["items"]
@@ -48,6 +60,46 @@ class DemoComparisonTests(unittest.TestCase):
             )
         self.assertEqual(items[0]["offers"][0], {"quoted": 4500, "with_iva": 5445})
         self.assertEqual(items[0]["offers"][1], {"quoted": 5200, "with_iva": 5200})
+
+    def test_rerank_keeps_order_in_sync_and_rejects_stale_confirmation(self):
+        self.addCleanup(deal_hunter.reset)
+        deal_hunter.reset()
+        options = [
+            quotes.Quote("Rápido", total=120, currency="ARS", iva_included=True, delivery_days=1, payment="30 días"),
+            quotes.Quote("Económico", total=100, currency="ARS", iva_included=True, delivery_days=10, payment="contado"),
+        ]
+        first = deal_hunter._rank_comparison("buyer", "", "Compras", options, "test", [], 0, keep_comparison=True)
+        self.assertEqual(first["data"]["winner"], "Rápido")
+        comparison_id = first["data"]["comparison_id"]
+        old_revision = first["data"]["comparison_revision"]
+        preferences = quotes.priority_weights("price")
+        self.assertEqual(deal_hunter.rerank("another-buyer", comparison_id, preferences)["status"], "comparison_unavailable")
+        second = deal_hunter.rerank("buyer", comparison_id, preferences)
+        self.assertEqual(second["data"]["winner"], "Económico")
+        self.assertEqual(deal_hunter._pending["buyer"]["quote"].supplier, "Económico")
+        retried = deal_hunter.rerank("buyer", comparison_id, preferences)
+        self.assertEqual(retried["data"]["comparison_revision"], second["data"]["comparison_revision"])
+        stale = deal_hunter.run("confirmo", sender="buyer", comparison_revision=old_revision)
+        self.assertEqual(stale["status"], "comparison_unavailable")
+        self.assertIn("buyer", deal_hunter._pending)
+        current = deal_hunter.run("cancelar", sender="buyer", comparison_revision=second["data"]["comparison_revision"])
+        self.assertEqual(current["status"], "cancelled")
+
+    def test_prompt_priority_keeps_invalid_quotes_out_of_first_place(self):
+        options = [
+            quotes.Quote("Barato", total=100, currency="ARS", iva_included=True, delivery_days=7),
+            quotes.Quote("Rápido", total=110, currency="ARS", iva_included=True, delivery_days=1),
+            quotes.Quote("Vencido", total=10, currency="ARS", iva_included=True, delivery_days=1,
+                         valid_until=deal_hunter.date(2025, 12, 12)),
+        ]
+        request = "No tengo apuro, priorizá el precio. " + " || ".join(f"Proveedor: {quote.supplier}" for quote in options)
+        with patch("deal_hunter._extract", return_value=(options, "reglas locales", "")):
+            result = deal_hunter.run(request, sender="chat-priority")
+        self.addCleanup(deal_hunter.reset)
+        data = result["data"]
+        self.assertEqual(data["winner"], "Barato")
+        self.assertEqual(data["weights"], quotes.PRIORITIES["price"])
+        self.assertFalse(data["rows"][-1]["eligible"])
 
     def test_markdown_sections_stay_with_their_attachment(self):
         markdown = "\n\n---\n\n".join(f"Sección {i}" for i in range(6))

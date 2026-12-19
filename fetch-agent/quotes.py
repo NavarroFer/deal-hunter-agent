@@ -14,6 +14,24 @@ from statistics import median
 
 DEFAULT_IVA = 0.21
 WEIGHTS = {"precio": 50, "plazo": 25, "pago": 15, "completitud": 10}
+PRIORITIES = {
+    "balanced": WEIGHTS,
+    "price": dict(zip(WEIGHTS, (100, 0, 0, 0))),
+    "delivery": dict(zip(WEIGHTS, (0, 100, 0, 0))),
+}
+
+
+def priority_weights(preference: object = None) -> dict[str, int]:
+    """Resolve a preset or validate custom weights totaling 100 points."""
+    if preference is None:
+        return WEIGHTS.copy()
+    if isinstance(preference, str) and preference in PRIORITIES:
+        return PRIORITIES[preference].copy()
+    if isinstance(preference, dict) and preference.keys() == WEIGHTS.keys():
+        if all(type(value) is int and 0 <= value <= 100 for value in preference.values()):
+            if sum(preference.values()) == 100:
+                return {name: preference[name] for name in WEIGHTS}
+    raise ValueError("Elegí una prioridad válida o repartí 100 puntos entre los criterios.")
 
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _FIELDS = {
@@ -69,6 +87,17 @@ class Quote:
 def plain(text: str) -> str:
     decomposed = unicodedata.normalize("NFKD", text.lower())
     return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+def prompt_weights(need: str) -> dict[str, int]:
+    request = plain(need)
+    price = re.search(r"\b(?:prioriza (?:el )?precio|no tengo apuro|puedo esperar|"
+                      r"prioritize (?:the )?price|not in a (?:hurry|rush))\b", request)
+    delivery = re.search(r"\b(?:prioriza (?:la )?entrega|prioriza (?:el )?plazo|"
+                         r"prioritize delivery|fastest delivery)\b", request)
+    if bool(price) == bool(delivery):
+        return WEIGHTS
+    return PRIORITIES["price" if price else "delivery"]
 
 
 def parse_amount(value: object) -> float | None:
@@ -591,8 +620,47 @@ def comparable_amount(quote: Quote, amount: float, base: str, rates: dict[str, f
     return amount * rates.get(quote.currency or base, 1.0) * factor
 
 
+def score_rows(rows: list[dict], weights: dict[str, int]) -> list[dict]:
+    """Score normalized, VAT-inclusive totals for both live and sample quotes."""
+    lowest = min(row["total"] for row in rows)
+    fastest = min((row["delivery_days"] for row in rows if row["delivery_days"] is not None), default=0)
+    ranked = []
+    for row in rows:
+        days = row["delivery_days"]
+        missing = row["missing_count"]
+        parts = {
+            "precio": weights["precio"] * lowest / row["total"],
+            "plazo": 0.0 if days is None else weights["plazo"] * (fastest + 1) / (days + 1),
+            "pago": weights["pago"] * (payment_score(row["payment"] or "") or 0.0),
+            "completitud": weights["completitud"] * (10 - missing) / 10,
+        }
+        ranked.append({**row, "parts": parts, "score": sum(parts.values())})
+    return sorted(ranked, key=lambda row: (not row["eligible"], -row["score"], row["total"]))
+
+
+def quote_row(quote: Quote) -> dict:
+    missing = quote.missing()
+    return {
+        "supplier": quote.supplier, "total": quote.comparable, "delivery_days": quote.delivery_days,
+        "payment": quote.payment, "eligible": quote.eligible,
+        "problems": ([f"falta {', '.join(missing)}"] if missing else []) + quote.warnings,
+    }
+
+
+def rank_quotes(quotes: list[Quote], weights: dict[str, int]) -> list[Quote]:
+    rows = [{**quote_row(quote), "missing_count": len(quote.missing()), "index": index}
+            for index, quote in enumerate(quotes)]
+    ranked = []
+    for row in score_rows(rows, weights):
+        quote = quotes[row["index"]]
+        quote.parts = row["parts"]
+        quote.score = row["score"]
+        ranked.append(quote)
+    return ranked
+
+
 def evaluate(quotes: list[Quote], base: str, rates: dict[str, float],
-             wanted: float | None, today: date) -> list[Quote]:
+             wanted: float | None, today: date, *, weights: dict[str, int] = WEIGHTS) -> list[Quote]:
     """Score quotes that have a total. Returns them ranked, eligible ones first."""
     for q in quotes:
         rate = q.iva_rate if q.iva_rate is not None else DEFAULT_IVA
@@ -611,18 +679,8 @@ def evaluate(quotes: list[Quote], base: str, rates: dict[str, float],
         if q.payment and payment_score(q.payment) is None:
             q.warnings.append("no reconozco la condición de pago; puntúa 0")
 
-    lowest = min(q.comparable for q in quotes)
-    days = [q.delivery_days for q in quotes if q.delivery_days is not None]
     typical = median(q.comparable for q in quotes)
     for q in quotes:
         if len(quotes) >= 3 and q.comparable < typical * 0.6:
             q.warnings.append("precio mucho más bajo que el resto; verificalo")
-        q.parts = {
-            "precio": WEIGHTS["precio"] * lowest / q.comparable,
-            "plazo": 0.0 if q.delivery_days is None
-            else WEIGHTS["plazo"] * (min(days) + 1) / (q.delivery_days + 1),
-            "pago": WEIGHTS["pago"] * (payment_score(q.payment) or 0.0),
-            "completitud": WEIGHTS["completitud"] * (10 - len(q.missing())) / 10,
-        }
-        q.score = sum(q.parts.values())
-    return sorted(quotes, key=lambda q: (not q.eligible, -q.score, q.comparable))
+    return rank_quotes(quotes, weights)

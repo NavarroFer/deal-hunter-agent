@@ -23,9 +23,25 @@
 .result > h2 { text-align: center; }
 .result > .hint, .result > .note { justify-self: center; text-align: center; }
 
+.priority-picker { min-width: 0; margin: 1rem 0; padding: 0; border: 0; }
+.priority-picker legend { margin-bottom: .5rem; font-weight: 800; }
+.priority-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; }
+.priority-options label { position: relative; display: grid; cursor: pointer; margin: 0; }
+.priority-picker .priority-options input[type="radio"] { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; opacity: 0; }
+.priority-options span { display: grid; place-items: center; min-height: 2.75rem; padding: .45rem .55rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-weight: 700; text-align: center; }
+.priority-options input:checked + span { border-color: var(--ink); background: var(--win); box-shadow: inset 0 0 0 1px var(--ink); }
+.priority-options input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+.priority-picker:disabled .priority-options label { cursor: default; }
+.priority-custom { display: grid; gap: .4rem; margin-top: .75rem; }
+.priority-custom label { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(3rem, 2fr) 3rem; align-items: center; gap: .5rem; margin: 0; }
+.priority-picker .priority-custom input[type="range"] { width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; accent-color: var(--ink); }
+.priority-custom output { text-align: right; font-variant-numeric: tabular-nums; }
+.result-priorities { width: min(100%, 42rem); margin-inline: auto; padding: 1rem 1.25rem; }
+.result-priorities summary { cursor: pointer; font-weight: 800; }
+
 .slips.ranked { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1.25rem; padding-top: 1.25rem; }
 /* Name, total, terms, score and action sit on shared rows, so the cards line up. */
-.ranked .slip { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: .75rem; align-content: start; padding: 2.25rem 1.25rem 1.25rem; }
+.ranked .slip { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: .75rem; align-content: start; padding: 1.25rem; }
 .ranked .slip.winner { translate: none; }
 .ranked .tags { margin: 0; padding: 0; align-self: end; }
 .ranked .tag { justify-self: stretch; text-align: center; border-radius: 10px; }
@@ -33,6 +49,9 @@
 .slip-actions .btn { width: 100%; padding-inline: .75rem; border-radius: var(--radius); font-size: .9rem; text-align: center; }
 .slip-actions .hint { text-align: center; }
 .ranked h3 { margin: 0; }
+.supplier-heading { display: grid; justify-items: start; align-content: start; gap: .35rem; min-width: 0; }
+.supplier-heading h3 { overflow-wrap: anywhere; }
+.vat-note { display: inline-block; padding: .15rem .4rem; border: 1px solid currentColor; border-radius: .35rem; color: var(--bad); font-size: .78rem; font-weight: 700; }
 .ranked .total { flex-direction: column; align-items: flex-start; gap: 0; }
 .ranked .roll { justify-items: start; }
 .ranked .roll strong { color: var(--ink); white-space: nowrap; }
@@ -87,7 +106,6 @@
   .ranked .slip { animation: deal .6s var(--out) backwards; animation-delay: calc(var(--i) * .12s); }
   .ranked .slip.winner { animation: deal .6s var(--out) backwards, win .7s var(--out) 1.3s backwards; }
   .ranked .roll strong { animation: roll-in .6s var(--out) backwards; animation-delay: calc(var(--i) * .12s + .35s); }
-  .ranked .stamp { animation: slam .35s cubic-bezier(.5, 0, 1, 1) 1s backwards; }
   .ranked .tag { animation: pop .4s var(--out) backwards; animation-delay: calc(var(--i) * .12s + .7s); }
   .ranked .tag.good { animation-delay: 1.5s; }
   .order-card { animation: deal .6s var(--out) 1.6s backwards; }

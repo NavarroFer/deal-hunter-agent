@@ -34,6 +34,8 @@ Actualizá este archivo cuando cambie algo de acá.
 Ya está en `main`; falta probarla en la versión publicada.
 
 - `/probar` conecta el ranking de ejemplo y el análisis en vivo al agente mediante el proxy de Next.js.
+- La demo y la comparación con archivos comparten la fórmula de puntaje. En `/probar` podés mantener el ranking equilibrado, priorizar el precio final o la entrega, o personalizar el peso de cada criterio. El ranking indica los puntos que aplica y mantiene las verificaciones de elegibilidad.
+- En el chat podés incluir «No tengo apuro, priorizá el precio» o «Priorizá la entrega» al pedir la comparación. En la web podés cambiar la prioridad de una comparación abierta sin volver a leer sus adjuntos mientras la sesión del agente siga disponible.
 - **Comparar presupuestos** usa las claves del backend para convertir los PDF con LlamaParse y extraer sus cotizaciones con OpenAI. La vista muestra precios unitarios por artículo.
 
 ## Qué no funciona todavía

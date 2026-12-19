@@ -77,6 +77,7 @@ const statusCopy: Record<string, string> = {
   delivered: "Your purchase order PDF is ready to download.",
   already_sent: "This purchase order was already processed.",
   nothing_pending: "There is no pending order. Compare your quotes again if the order expired.",
+  comparison_unavailable: "This comparison is no longer current. Compare the quotes again to continue.",
   send_failed: "Could not send the purchase order. Please try again.",
   api_error: "Could not analyze the quote files. Check the files and try again.",
   needs_input: "The agent needs more information to compare these quotes. See the details below.",
